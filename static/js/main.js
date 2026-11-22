@@ -1360,7 +1360,7 @@ $(document).ready(function() {
                 const cumulativeProfitClass = trade.cumulative_profit !== null && trade.cumulative_profit !== undefined ? (trade.cumulative_profit >= 0 ? 'text-danger' : 'text-primary') : '';
                 
                 tradeLogHtml += `
-                    <tr class="trade-row" data-buy-date="${trade.buy_date}" style="cursor: pointer;" title="클릭하여 매수일 기준 순위 확인">
+                    <tr class="trade-row" data-buy-date="${trade.buy_date || ''}" data-trade-date="${trade.trade_date || ''}" style="cursor: pointer;" title="클릭하여 매수일 순위 · 거래일 보유 확인">
                         <td class="d-none">${trade.trade_seq !== null && trade.trade_seq !== undefined ? trade.trade_seq : ''}</td>
                         <td>${trade.trade_date || 'N/A'}</td>
                         <td><span class="badge ${trade.type === 'buy' ? 'bg-primary' : 'bg-success'}">${trade.type === 'buy' ? '매수' : '매도'}</span></td>
@@ -1453,53 +1453,103 @@ $(document).ready(function() {
             }
         }
         
-        // 일별 순위 데이터 저장 (전역 변수)
+        // 일별 순위/보유 데이터 저장 (전역 변수)
         window.dailyRankingsData = data.daily_rankings || {};
+        window.dailyHoldingsData = data.daily_holdings || {};
         
-        // 거래 내역 행 클릭 이벤트 (매수일 기준 일별 팝업) - DataTables 이벤트 위임
-        $(document).on('click', '#backtest_trade_table tbody tr.trade-row', function() {
-            const date = $(this).data('buy-date');
-            if (!date || date === 'N/A') return; // 매수일이 없는 경우 무시
-            
-            const rankings = window.dailyRankingsData[date];
-            
-            if (rankings && rankings.length > 0) {
-                $('#ranking_modal_date').text(date);
-                
-                let tableHtml = '';
+        // 거래 내역 행 클릭: 왼쪽=매수일 순위, 오른쪽=거래일 보유
+        $(document).off('click.btTradeRow', '#backtest_trade_table tbody tr.trade-row');
+        $(document).on('click.btTradeRow', '#backtest_trade_table tbody tr.trade-row', function() {
+            const buyDate = $(this).data('buy-date');
+            const tradeDate = $(this).data('trade-date') || buyDate;
+            if ((!buyDate || buyDate === 'N/A') && (!tradeDate || tradeDate === 'N/A')) return;
+
+            const rankingDate = (buyDate && buyDate !== 'N/A') ? buyDate : tradeDate;
+            const holdingsDate = (tradeDate && tradeDate !== 'N/A') ? tradeDate : rankingDate;
+            const rankings = window.dailyRankingsData[rankingDate] || [];
+            const holdings = window.dailyHoldingsData[holdingsDate];
+            const hasHoldingsKey = Object.prototype.hasOwnProperty.call(window.dailyHoldingsData, holdingsDate);
+
+            $('#ranking_modal_date').text(rankingDate || '-');
+            $('#holdings_modal_date').text(holdingsDate || '-');
+
+            if (rankings.length > 0) {
+                let rankingHtml = '';
                 rankings.forEach(function(item) {
-                    tableHtml += `
+                    rankingHtml += `
                         <tr>
                             <td class="text-center">${item.rank}</td>
-                            <td>${item.ticker}</td>
-                            <td>${item.name}</td>
+                            <td>
+                                <div class="fw-semibold">${item.name || item.ticker}</div>
+                                <div class="small text-muted">${item.ticker}</div>
+                            </td>
                             <td class="text-end">${formatCurrency(item.close_price)}</td>
-                            <td class="text-end">${item.score.toFixed(2)}</td>
+                            <td class="text-end">${item.score != null ? Number(item.score).toFixed(2) : '-'}</td>
                         </tr>
                     `;
                 });
-                
-                $('#daily_ranking_table_body').html(tableHtml);
-                
-                // 모달 표시 (인스턴스 중복 생성 방지)
-                const modalElement = document.getElementById('daily_ranking_modal');
-                const rankingModal = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
-                rankingModal.show();
+                $('#daily_ranking_table_body').html(rankingHtml);
             } else {
-                // 데이터가 없는 경우
-                $('#ranking_modal_date').text(date);
                 $('#daily_ranking_table_body').html(`
                     <tr>
-                        <td colspan="5" class="text-center py-4 text-muted">
-                            해당 일자(${date})의 순위 데이터가 없습니다.
+                        <td colspan="4" class="text-center py-4 text-muted">
+                            해당 일자(${rankingDate})의 순위 데이터가 없습니다.
                         </td>
                     </tr>
                 `);
-                
-                const modalElement = document.getElementById('daily_ranking_modal');
-                const rankingModal = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
-                rankingModal.show();
             }
+
+            if (!hasHoldingsKey) {
+                $('#daily_holdings_table_body').html(`
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">
+                            보유 스냅샷이 없습니다. 백테스트를 다시 실행하면 표시됩니다.
+                        </td>
+                    </tr>
+                `);
+                $('#holdings_modal_note').text('');
+            } else if (!holdings || holdings.length === 0) {
+                $('#daily_holdings_table_body').html(`
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">
+                            ${holdingsDate} 장 마감 기준 보유 종목이 없습니다.
+                        </td>
+                    </tr>
+                `);
+                $('#holdings_modal_note').text('매도·매수 반영 후 잔고 기준입니다.');
+            } else {
+                let holdingsHtml = '';
+                let pnlSum = 0;
+                holdings.forEach(function(item) {
+                    const ret = item.return;
+                    const pnl = item.unrealized_pnl;
+                    if (pnl != null && !isNaN(pnl)) pnlSum += Number(pnl);
+                    const retClass = ret != null && !isNaN(ret) ? (ret >= 0 ? 'text-danger' : 'text-primary') : '';
+                    const pnlClass = pnl != null && !isNaN(pnl) ? (pnl >= 0 ? 'text-danger' : 'text-primary') : '';
+                    holdingsHtml += `
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">${item.name || item.ticker}</div>
+                                <div class="small text-muted">${item.ticker}${item.buy_date ? ' · ' + item.buy_date + ' 매수' : ''}</div>
+                            </td>
+                            <td class="text-center">${item.holding_days != null ? item.holding_days + '일' : '-'}</td>
+                            <td class="text-end">${item.buy_price != null ? formatCurrency(item.buy_price) : '-'}</td>
+                            <td class="text-end">${item.close_price != null ? formatCurrency(item.close_price) : '-'}</td>
+                            <td class="text-end ${retClass} fw-bold">${ret != null && !isNaN(ret) ? formatPercent(ret) : '-'}</td>
+                            <td class="text-end ${pnlClass} fw-bold">${pnl != null && !isNaN(pnl) ? formatCurrency(pnl) : '-'}</td>
+                        </tr>
+                    `;
+                });
+                $('#daily_holdings_table_body').html(holdingsHtml);
+                const pnlClass = pnlSum >= 0 ? 'text-danger' : 'text-primary';
+                $('#holdings_modal_note').html(
+                    `매도·매수 반영 후 장 마감 잔고 · 평가손익 합계 <span class="${pnlClass} fw-bold">${formatCurrency(pnlSum)}</span>`
+                );
+            }
+
+            const modalElement = document.getElementById('daily_ranking_modal');
+            const rankingModal = bootstrap.Modal.getInstance(modalElement) || new bootstrap.Modal(modalElement);
+            rankingModal.show();
         });
     }
     

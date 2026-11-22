@@ -792,6 +792,7 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
     cash = initial_capital
     portfolio = {}
     portfolio_history = []
+    daily_holdings = {}
     trade_log = []
     trade_seq = 0
     daily_dates = data.index.get_level_values('date').unique().sort_values()
@@ -997,19 +998,25 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
                                     if pd.notna(val):
                                         buy_scores[col] = float(val) if isinstance(val, (int, float, np.number)) else val
                             
-                            portfolio[ticker] = {
+                            _ticker_key = ticker[1] if isinstance(ticker, tuple) else ticker
+                            _ticker_key = str(_ticker_key)
+                            _stock_name = None
+                            if '종목명' in row.index and pd.notna(row.get('종목명')):
+                                _stock_name = str(row.get('종목명'))
+                            portfolio[_ticker_key] = {
                                 'buy_date': date, 
                                 'buy_price': buy_price, # 수수료 적용 전 가격
                                 'actual_buy_price': actual_buy_price, # 수수료 적용 후 가격
                                 'shares': shares, 
                                 'buy_scores': buy_scores,
-                                'buy_market_cap': row.get('시가총액') if '시가총액' in row.index else None
+                                'buy_market_cap': row.get('시가총액') if '시가총액' in row.index else None,
+                                'stock_name': _stock_name,
                             }
                             
                             # 매수 이력 추가
                             buy_amount = actual_buy_price * shares
                             buy_log_entry = {
-                                'type': 'buy', 'trade_date': date, 'buy_date': date, 'ticker': ticker,
+                                'type': 'buy', 'trade_date': date, 'buy_date': date, 'ticker': _ticker_key,
                                 'buy_price': buy_price, 'actual_buy_price': actual_buy_price,
                                 'buy_amount': buy_amount, 'shares': shares,
                                 'buy_market_cap': row.get('시가총액') if '시가총액' in row.index else None
@@ -1017,8 +1024,9 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
                             buy_log_entry.update(buy_scores)
                             daily_trades.append(buy_log_entry)
             
-            # 포트폴리오 가치 계산
+            # 포트폴리오 가치 계산 + 장 마감 보유 스냅샷
             current_portfolio_value = 0
+            holdings_snapshot = []
             for ticker, info in portfolio.items():
                 # 현재 가격 조회 (데이터가 없으면 이전 가격 사용)
                 current_price = None
@@ -1046,13 +1054,43 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
                 # 가격과 주식 수가 유효한 경우에만 계산
                 if current_price is not None and not pd.isna(current_price) and info['shares'] > 0:
                     current_portfolio_value += current_price * info['shares']
+                    buy_price = float(info['buy_price'])
+                    shares = int(info['shares'])
+                    buy_date = info['buy_date']
+                    try:
+                        buy_date_str = buy_date.strftime('%Y-%m-%d') if pd.notna(buy_date) else None
+                        holding_days = int((date - buy_date).days) if pd.notna(buy_date) else None
+                    except Exception:
+                        buy_date_str = str(buy_date)[:10] if buy_date is not None else None
+                        holding_days = None
+                    stock_name = info.get('stock_name')
+                    if not stock_name and (date, ticker) in data.index and '종목명' in data.columns:
+                        try:
+                            _nm = data.loc[(date, ticker), '종목명']
+                            if pd.notna(_nm):
+                                stock_name = str(_nm)
+                        except Exception:
+                            pass
+                    holdings_snapshot.append({
+                        'ticker': str(ticker),
+                        'name': stock_name or str(ticker),
+                        'buy_date': buy_date_str,
+                        'holding_days': holding_days,
+                        'buy_price': buy_price,
+                        'shares': shares,
+                        'close_price': float(current_price),
+                        'return': (float(current_price) / buy_price) - 1.0 if buy_price else 0.0,
+                        'unrealized_pnl': (float(current_price) - buy_price) * shares,
+                    })
             
             # 총자산 계산: 현금 + 포트폴리오 가치
             total_asset = cash + current_portfolio_value
+            date_str = date.strftime('%Y-%m-%d') if pd.notna(date) and hasattr(date, 'strftime') else str(date)
+            holdings_snapshot.sort(key=lambda x: x.get('unrealized_pnl') or 0.0, reverse=True)
+            daily_holdings[date_str] = holdings_snapshot
             
             # 디버깅: 거래가 발생한 날짜에 상세 로깅
             if len(daily_trades) > 0:
-                date_str = date.strftime('%Y-%m-%d') if pd.notna(date) else str(date)
                 log_info(f"거래 발생일 상세 정보", context={
                     "date": date_str,
                     "cash": f"{cash:,.0f}원",
@@ -1229,6 +1267,7 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
     return {"portfolio_history": portfolio_ts, "total_return": total_return, "annual_return": annual_return,
             "sharpe_ratio": sharpe_ratio, "mdd": mdd, "trade_log": trade_log_df, "win_rate": win_rate,
             "initial_capital": initial_capital, "final_asset": final_asset, "daily_rankings": daily_rankings,
+            "daily_holdings": daily_holdings,
             "exclude_bb_gt_1_2": bool(exclude_bb_gt_1_2),
             "exclude_rf_lgbm_gap_gt_0_22": bool(exclude_rf_lgbm_gap_gt_0_22)}
 
@@ -1467,6 +1506,7 @@ def create_json_report(results, output_path=None, oos_start_date=None):
             'win_rate': float(results.get('win_rate', 0)),
         },
         'daily_rankings': results.get('daily_rankings', {}),
+        'daily_holdings': results.get('daily_holdings', {}),
         'strategy_parameters': {
             'transaction_fee_rate': float(results.get('transaction_fee_rate', 0)),
             'securities_transaction_tax_rate': float(results.get('securities_transaction_tax_rate', SECURITIES_TRANSACTION_TAX_RATE)),
