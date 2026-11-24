@@ -42,6 +42,41 @@ if platform.system() == 'Windows':
 SECURITIES_TRANSACTION_TAX_RATE = 0.15
 
 
+def _build_close_asof_lookup(data):
+    """종목코드별 종가 시계열(날짜 오름차순) 사전. 보유평가/매도용 asof 조회에 사용."""
+    lookup = {}
+    if data is None or data.empty or '종가' not in data.columns:
+        return lookup
+    if not isinstance(data.index, pd.MultiIndex) or '종목코드' not in (data.index.names or []):
+        return lookup
+    closes = pd.to_numeric(data['종가'], errors='coerce')
+    for ticker, s in closes.groupby(level='종목코드'):
+        try:
+            s = s.droplevel('종목코드') if isinstance(s.index, pd.MultiIndex) else s
+        except Exception:
+            pass
+        s = s.dropna().sort_index()
+        if not s.empty:
+            lookup[str(ticker)] = s
+    return lookup
+
+
+def _lookup_close_asof(close_lookup, date, ticker, fallback_price=None):
+    """해당일 종가. 없으면 그 이전 마지막 유효 종가. 그래도 없으면 fallback."""
+    s = close_lookup.get(str(ticker))
+    if s is None or s.empty:
+        return fallback_price
+    try:
+        prev = s.loc[:date]
+        if len(prev) > 0:
+            val = prev.iloc[-1]
+            if pd.notna(val):
+                return float(val)
+    except Exception:
+        pass
+    return fallback_price
+
+
 def _parse_marcap_eok(value):
     """억 단위 입력. 빈값·0 이하는 None(하한/상한 없음)."""
     if value is None or value == '':
@@ -529,7 +564,30 @@ def _predict_with_loaded_catboost_model(df, model_info):
     
     return result_df
 
-def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period, take_profit_pct, stop_loss_pct, transaction_fee_rate, rank_from=1, rank_to=15, marcap_min_eok=1000, marcap_max_eok=None, save_cache=False, cache_start_date=None, cache_end_date=None, exclude_bb_gt_1_2=True, exclude_rf_lgbm_gap_gt_0_22=True):
+def _should_skip_buy_candidate(row, exclude_bb_gt_1_2=True, exclude_rf_lgbm_gap_gt_0_22=True,
+                               rf_lgbm_gap_threshold=0.22, exclude_rvol_le=None, exclude_atr_ge=None):
+    """매수 후보 스킵 여부. True면 다음 순위로 리필."""
+    if exclude_bb_gt_1_2 and 'BB_Position' in row.index:
+        _bb = row['BB_Position']
+        if pd.notna(_bb) and float(_bb) > 1.2:
+            return True
+    if exclude_rf_lgbm_gap_gt_0_22 and 'ml_pred_proba' in row.index and 'lgbm_pred_proba' in row.index:
+        _ml = row['ml_pred_proba']
+        _lg = row['lgbm_pred_proba']
+        if pd.notna(_ml) and pd.notna(_lg) and (float(_ml) - float(_lg)) > float(rf_lgbm_gap_threshold):
+            return True
+    if exclude_rvol_le is not None and 'RVOL' in row.index:
+        _rv = row['RVOL']
+        if pd.notna(_rv) and float(_rv) <= float(exclude_rvol_le):
+            return True
+    if exclude_atr_ge is not None and 'ATRr_20' in row.index:
+        _atr = row['ATRr_20']
+        if pd.notna(_atr) and float(_atr) >= float(exclude_atr_ge):
+            return True
+    return False
+
+
+def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period, take_profit_pct, stop_loss_pct, transaction_fee_rate, rank_from=1, rank_to=15, marcap_min_eok=1000, marcap_max_eok=None, save_cache=False, cache_start_date=None, cache_end_date=None, exclude_bb_gt_1_2=True, exclude_rf_lgbm_gap_gt_0_22=True, rf_lgbm_gap_threshold=0.22, exclude_rvol_le=None, exclude_atr_ge=None, exclude_kospi_disp_lt_100=False, data_already_scored=False, return_scored_panel=False):
     """상세 백테스팅 실행 - 강화된 에러 처리
     
     Args:
@@ -537,7 +595,13 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
         cache_start_date: 캐시 저장 시 시작일
         cache_end_date: 캐시 저장 시 종료일
         exclude_bb_gt_1_2: True면 BB_Position > 1.2 종목은 매수 후보에서 제외(다음 순위 리필)
-        exclude_rf_lgbm_gap_gt_0_22: True면 (RF−LGBM) > 0.22 이면 매수 제외(다음 순위 리필)
+        exclude_rf_lgbm_gap_gt_0_22: True면 (RF−LGBM) > threshold 이면 매수 제외(다음 순위 리필)
+        rf_lgbm_gap_threshold: RF−LGBM 갭 제외 임계값 (기본 0.22)
+        exclude_rvol_le: RVOL이 이 값 이하면 매수 제외 (None=미사용)
+        exclude_atr_ge: ATRr_20이 이 값 이상이면 매수 제외 (None=미사용)
+        exclude_kospi_disp_lt_100: True면 KOSPI_disparity_20 < 100인 날 신규매수 전부 스킵 (기본 False)
+        data_already_scored: True면 점수/예측 재계산 생략 (A/B 실험용)
+        return_scored_panel: True면 결과 dict에 scored_panel 포함
     """
     try:
         log_info("백테스팅 시작", context={
@@ -548,6 +612,11 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
             "rank_to": rank_to,
             "exclude_bb_gt_1_2": bool(exclude_bb_gt_1_2),
             "exclude_rf_lgbm_gap_gt_0_22": bool(exclude_rf_lgbm_gap_gt_0_22),
+            "rf_lgbm_gap_threshold": float(rf_lgbm_gap_threshold) if exclude_rf_lgbm_gap_gt_0_22 else None,
+            "exclude_rvol_le": exclude_rvol_le,
+            "exclude_atr_ge": exclude_atr_ge,
+            "exclude_kospi_disp_lt_100": bool(exclude_kospi_disp_lt_100),
+            "data_already_scored": bool(data_already_scored),
             "data_rows": len(data)
         })
 
@@ -558,234 +627,264 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
         marcap_min_won = 0.0 if marcap_min_eok is None else marcap_min_eok * 100_000_000
         marcap_max_won = None if marcap_max_eok is None else marcap_max_eok * 100_000_000
 
-        # Exclude_Rank 보정 (캐시에 전부 False로 저장된 경우 대비)
-        try:
-            from data_processor import recompute_exclude_rank_panel
-            idx_names = list(data.index.names) if isinstance(data.index, pd.MultiIndex) else None
-            tmp = data.reset_index()
-            before_ex = int(tmp['Exclude_Rank'].fillna(False).sum()) if 'Exclude_Rank' in tmp.columns else 0
-            tmp = recompute_exclude_rank_panel(
-                tmp, apply_daily_exclusion=True, min_market_cap_won=marcap_min_won
-            )
-            after_ex = int(tmp['Exclude_Rank'].fillna(False).sum()) if 'Exclude_Rank' in tmp.columns else 0
-            if idx_names and all(n is not None for n in idx_names):
-                data = tmp.set_index([n for n in idx_names if n in tmp.columns])
-            else:
-                data = tmp
-            if after_ex != before_ex:
-                log_info(f"Exclude_Rank 재계산 적용: {before_ex:,} → {after_ex:,}")
-        except Exception as e:
-            log_warning(f"Exclude_Rank 재계산 건너뜀: {e}")
-        
-        # 캐시 저장 시에는 가중치와 상관없이 모든 모델의 상승확률을 계산
-        force_all_predictions = save_cache
-        
-        # 모델들을 한 번만 로드 (성능 최적화)
-        log_info("📦 모델 로딩 중...")
-        loaded_models = _load_ml_models(force_all=force_all_predictions, weights=weights)
-        log_info("✅ 모델 로딩 완료")
-        
-        final_df_list = []
         daily_rankings = {}
-        # reset_index() 전에 인덱스의 date가 컬럼에도 있으면 컬럼의 date 제거 (중복 방지)
-        if isinstance(data.index, pd.MultiIndex) and 'date' in data.index.names:
-            if 'date' in data.columns:
-                # 인덱스의 date를 사용하므로 컬럼의 date 제거
+
+        if data_already_scored:
+            if 'final_score' not in data.columns:
+                raise ValueError("data_already_scored=True 인데 final_score 컬럼이 없습니다")
+            if isinstance(data.index, pd.MultiIndex) and 'date' in data.index.names and 'date' in data.columns:
                 data = data.drop(columns=['date'])
-        data_reset = data.reset_index()
-        
-        # 일별 최종 점수 계산 (에러 처리 강화)
-        total_dates = len(data_reset.groupby('date'))
-        for i, (date, daily_data) in enumerate(tqdm(data_reset.groupby('date'), desc="일별 최종 점수 계산", total=total_dates)):
-            # 진행률 로그 메시지 처리
-            if i % 10 == 0 or i == total_dates - 1:  # 10개마다 또는 마지막에 로그
-                log_progress("일별 최종 점수 계산", i + 1, total_dates)
+            log_info("점수 재계산 생략 (data_already_scored=True)")
+        else:
+            # Exclude_Rank 보정 (캐시에 전부 False로 저장된 경우 대비)
             try:
-                daily_data_copy = daily_data.copy()
-
-                # 가중치 기반 스킵: RF(ML) 가중치가 0이면 예측을 수행하지 않음 (호환성: 컬럼은 NaN으로 유지)
-                # 단, 캐시 저장 시에는 강제로 모든 예측 수행
-                rf_weight = 0.0
-                try:
-                    if isinstance(weights, dict):
-                        if 'ml_pred_proba' in weights:
-                            rf_weight = float(weights.get('ml_pred_proba', 0.0))
-                except Exception:
-                    rf_weight = 0.0
-
-                # RF(ML) 예측 추가 (ml_pred_proba 컬럼이 없는 경우)
-                if 'ml_pred_proba' not in daily_data_copy.columns:
-                    if force_all_predictions or rf_weight > 0:
-                        try:
-                            ml_predicted_df = _predict_with_loaded_ml_model(daily_data_copy, loaded_models['ml'])
-                            if not ml_predicted_df.empty and 'ml_pred_proba' in ml_predicted_df.columns:
-                                # ML 예측 결과 병합
-                                daily_data_copy = pd.merge(
-                                    daily_data_copy,
-                                    ml_predicted_df[['종목코드', 'ml_pred_proba']],
-                                    on='종목코드',
-                                    how='left'
-                                )
-                        except Exception as e:
-                            # ML 예측 실패 시 경고만 출력하고 계속 진행
-                            log_warning(f"   ⚠️ [RF/ML] 예측 실패 (날짜: {date}): {e}")
-                            daily_data_copy['ml_pred_proba'] = np.nan
-                    else:
-                        # 스킵 시에도 컬럼은 유지
-                        daily_data_copy['ml_pred_proba'] = np.nan
-
-                # 가중치 기반 스킵: LGBM 가중치가 0이면 예측을 수행하지 않음 (호환성: 컬럼은 NaN으로 유지)
-                # 단, 캐시 저장 시에는 강제로 모든 예측 수행
-                lgbm_weight = 0.0
-                try:
-                    if isinstance(weights, dict):
-                        if 'lgbm_pred_proba' in weights:
-                            lgbm_weight = float(weights.get('lgbm_pred_proba', 0.0))
-                        elif 'lgb_pred_proba' in weights:
-                            lgbm_weight = float(weights.get('lgb_pred_proba', 0.0))
-                except Exception:
-                    lgbm_weight = 0.0
-
-                # LGBM 예측 추가 (lgbm_pred_proba 컬럼이 없는 경우)
-                if 'lgbm_pred_proba' not in daily_data_copy.columns:
-                    if force_all_predictions or lgbm_weight > 0:
-                        try:
-                            lgbm_predicted_df = _predict_with_loaded_lgbm_model(daily_data_copy, loaded_models['lgbm'])
-                            if not lgbm_predicted_df.empty and 'lgbm_pred_proba' in lgbm_predicted_df.columns:
-                                # LGBM 예측 결과 병합
-                                daily_data_copy = pd.merge(
-                                    daily_data_copy,
-                                    lgbm_predicted_df[['종목코드', 'lgbm_pred_proba']],
-                                    on='종목코드',
-                                    how='left'
-                                )
-                        except Exception as e:
-                            # LGBM 예측 실패 시 경고만 출력하고 계속 진행
-                            log_warning(f"   ⚠️ [LGBM] 예측 실패 (날짜: {date}): {e}")
-                            daily_data_copy['lgbm_pred_proba'] = np.nan
-                    else:
-                        # 스킵 시에도 컬럼은 유지
-                        daily_data_copy['lgbm_pred_proba'] = np.nan
-                
-                # 가중치 기반 스킵: CatBoost 가중치가 0이면 예측을 수행하지 않음 (호환성: 컬럼은 NaN으로 유지)
-                # 단, 캐시 저장 시에는 강제로 모든 예측 수행
-                catboost_weight = 0.0
-                try:
-                    if isinstance(weights, dict):
-                        if 'catboost_pred_proba' in weights:
-                            catboost_weight = float(weights.get('catboost_pred_proba', 0.0))
-                except Exception:
-                    catboost_weight = 0.0
-
-                # CatBoost 예측 추가 (catboost_pred_proba 컬럼이 없는 경우)
-                if 'catboost_pred_proba' not in daily_data_copy.columns:
-                    if force_all_predictions or catboost_weight > 0:
-                        try:
-                            catboost_predicted_df = _predict_with_loaded_catboost_model(daily_data_copy, loaded_models['catboost'])
-                            if not catboost_predicted_df.empty and 'catboost_pred_proba' in catboost_predicted_df.columns:
-                                # CatBoost 예측 결과 병합
-                                daily_data_copy = pd.merge(
-                                    daily_data_copy,
-                                    catboost_predicted_df[['종목코드', 'catboost_pred_proba']],
-                                    on='종목코드',
-                                    how='left'
-                                )
-                        except Exception as e:
-                            # CatBoost 예측 실패 시 경고만 출력하고 계속 진행
-                            log_warning(f"   ⚠️ [CatBoost] 예측 실패 (날짜: {date}): {e}")
-                            daily_data_copy['catboost_pred_proba'] = np.nan
-                    else:
-                        # 스킵 시에도 컬럼은 유지
-                        daily_data_copy['catboost_pred_proba'] = np.nan
-                
-                temp_df = ensemble.calculate_final_score(daily_data_copy)
-                temp_df['date'] = date
-                final_df_list.append(temp_df)
+                from data_processor import recompute_exclude_rank_panel
+                idx_names = list(data.index.names) if isinstance(data.index, pd.MultiIndex) else None
+                tmp = data.reset_index()
+                before_ex = int(tmp['Exclude_Rank'].fillna(False).sum()) if 'Exclude_Rank' in tmp.columns else 0
+                tmp = recompute_exclude_rank_panel(
+                    tmp, apply_daily_exclusion=True, min_market_cap_won=marcap_min_won
+                )
+                after_ex = int(tmp['Exclude_Rank'].fillna(False).sum()) if 'Exclude_Rank' in tmp.columns else 0
+                if idx_names and all(n is not None for n in idx_names):
+                    data = tmp.set_index([n for n in idx_names if n in tmp.columns])
+                else:
+                    data = tmp
+                if after_ex != before_ex:
+                    log_info(f"Exclude_Rank 재계산 적용: {before_ex:,} → {after_ex:,}")
             except Exception as e:
-                log_error(f"일별 점수 계산 중 에러 발생", exception=e, context={
-                    "date": str(date),
-                    "daily_data_rows": len(daily_data)
-                })
-                # 에러가 발생한 날짜는 건너뛰고 계속 진행
-                continue
-        
-        if not final_df_list:
-            raise ValueError("계산된 점수 데이터가 없습니다")
+                log_warning(f"Exclude_Rank 재계산 건너뜀: {e}")
             
-        final_scores_df = pd.concat(final_df_list).set_index(['date', '종목코드'])
-        
-        # 병합할 컬럼 목록 (final_score는 필수, 나머지는 final_scores_df에 있으면 포함)
-        merge_cols = ['final_score']
-        optional_cols = ['ml_pred_proba', 'lgbm_pred_proba', 'catboost_pred_proba']
-        for col in optional_cols:
-            if col in final_scores_df.columns:
-                merge_cols.append(col)
-        
-        # final_scores_df의 모든 관련 컬럼을 한 번에 병합
-        # 이렇게 하면 RF와 LGBM 예측이 모두 포함됨
-        data = data.merge(final_scores_df[merge_cols], left_index=True, right_index=True, how='left', suffixes=('', '_new'))
-        
-        # _new 접미사가 붙은 컬럼 처리 (final_scores_df의 값이 우선)
-        for col in optional_cols:
-            new_col = col + '_new'
-            if new_col in data.columns:
-                # final_scores_df의 값이 있으면 사용, 없으면 기존 data의 값 유지
-                mask = data[new_col].notna()
-                if mask.any():
-                    data.loc[mask, col] = data.loc[mask, new_col]
-                data.drop(columns=[new_col], inplace=True)
-        
-        data.dropna(subset=['final_score'], inplace=True)
+            # 캐시 저장 시에는 가중치와 상관없이 모든 모델의 상승확률을 계산
+            force_all_predictions = save_cache
+            
+            # 모델들을 한 번만 로드 (성능 최적화)
+            log_info("📦 모델 로딩 중...")
+            loaded_models = _load_ml_models(force_all=force_all_predictions, weights=weights)
+            log_info("✅ 모델 로딩 완료")
+            
+            final_df_list = []
+            # reset_index() 전에 인덱스의 date가 컬럼에도 있으면 컬럼의 date 제거 (중복 방지)
+            if isinstance(data.index, pd.MultiIndex) and 'date' in data.index.names:
+                if 'date' in data.columns:
+                    # 인덱스의 date를 사용하므로 컬럼의 date 제거
+                    data = data.drop(columns=['date'])
+            data_reset = data.reset_index()
+            
+            # 일별 최종 점수 계산 (에러 처리 강화)
+            total_dates = len(data_reset.groupby('date'))
+            for i, (date, daily_data) in enumerate(tqdm(data_reset.groupby('date'), desc="일별 최종 점수 계산", total=total_dates)):
+                # 진행률 로그 메시지 처리
+                if i % 10 == 0 or i == total_dates - 1:  # 10개마다 또는 마지막에 로그
+                    log_progress("일별 최종 점수 계산", i + 1, total_dates)
+                try:
+                    daily_data_copy = daily_data.copy()
 
-        # ============================================================
-        # 당일 등락율(전일 종가 대비) 계산
-        # - 요구사항: 당일 등락율 +29% 이상 종목은
-        #   (1) 당일 신규 매수 금지
-        #   (2) 보유 중이면 당일 매도 조건이 충족되어도 매도 제외
-        #
-        # - 계산: (당일 종가 / 전일 종가 - 1) * 100
-        # - 전일 종가가 없으면 NaN (필터 미적용)
-        # ============================================================
+                    # 가중치 기반 스킵: RF(ML) 가중치가 0이면 예측을 수행하지 않음 (호환성: 컬럼은 NaN으로 유지)
+                    # 단, 캐시 저장 시에는 강제로 모든 예측 수행
+                    rf_weight = 0.0
+                    try:
+                        if isinstance(weights, dict):
+                            if 'ml_pred_proba' in weights:
+                                rf_weight = float(weights.get('ml_pred_proba', 0.0))
+                    except Exception:
+                        rf_weight = 0.0
+
+                    # RF(ML) 예측 추가 (ml_pred_proba 컬럼이 없는 경우)
+                    if 'ml_pred_proba' not in daily_data_copy.columns:
+                        if force_all_predictions or rf_weight > 0:
+                            try:
+                                ml_predicted_df = _predict_with_loaded_ml_model(daily_data_copy, loaded_models['ml'])
+                                if not ml_predicted_df.empty and 'ml_pred_proba' in ml_predicted_df.columns:
+                                    # ML 예측 결과 병합
+                                    daily_data_copy = pd.merge(
+                                        daily_data_copy,
+                                        ml_predicted_df[['종목코드', 'ml_pred_proba']],
+                                        on='종목코드',
+                                        how='left'
+                                    )
+                            except Exception as e:
+                                # ML 예측 실패 시 경고만 출력하고 계속 진행
+                                log_warning(f"   ⚠️ [RF/ML] 예측 실패 (날짜: {date}): {e}")
+                                daily_data_copy['ml_pred_proba'] = np.nan
+                        else:
+                            # 스킵 시에도 컬럼은 유지
+                            daily_data_copy['ml_pred_proba'] = np.nan
+
+                    # 가중치 기반 스킵: LGBM 가중치가 0이면 예측을 수행하지 않음 (호환성: 컬럼은 NaN으로 유지)
+                    # 단, 캐시 저장 시에는 강제로 모든 예측 수행
+                    lgbm_weight = 0.0
+                    try:
+                        if isinstance(weights, dict):
+                            if 'lgbm_pred_proba' in weights:
+                                lgbm_weight = float(weights.get('lgbm_pred_proba', 0.0))
+                            elif 'lgb_pred_proba' in weights:
+                                lgbm_weight = float(weights.get('lgb_pred_proba', 0.0))
+                    except Exception:
+                        lgbm_weight = 0.0
+
+                    # LGBM 예측 추가 (lgbm_pred_proba 컬럼이 없는 경우)
+                    if 'lgbm_pred_proba' not in daily_data_copy.columns:
+                        if force_all_predictions or lgbm_weight > 0:
+                            try:
+                                lgbm_predicted_df = _predict_with_loaded_lgbm_model(daily_data_copy, loaded_models['lgbm'])
+                                if not lgbm_predicted_df.empty and 'lgbm_pred_proba' in lgbm_predicted_df.columns:
+                                    # LGBM 예측 결과 병합
+                                    daily_data_copy = pd.merge(
+                                        daily_data_copy,
+                                        lgbm_predicted_df[['종목코드', 'lgbm_pred_proba']],
+                                        on='종목코드',
+                                        how='left'
+                                    )
+                            except Exception as e:
+                                # LGBM 예측 실패 시 경고만 출력하고 계속 진행
+                                log_warning(f"   ⚠️ [LGBM] 예측 실패 (날짜: {date}): {e}")
+                                daily_data_copy['lgbm_pred_proba'] = np.nan
+                        else:
+                            # 스킵 시에도 컬럼은 유지
+                            daily_data_copy['lgbm_pred_proba'] = np.nan
+                
+                    # 가중치 기반 스킵: CatBoost 가중치가 0이면 예측을 수행하지 않음 (호환성: 컬럼은 NaN으로 유지)
+                    # 단, 캐시 저장 시에는 강제로 모든 예측 수행
+                    catboost_weight = 0.0
+                    try:
+                        if isinstance(weights, dict):
+                            if 'catboost_pred_proba' in weights:
+                                catboost_weight = float(weights.get('catboost_pred_proba', 0.0))
+                    except Exception:
+                        catboost_weight = 0.0
+
+                    # CatBoost 예측 추가 (catboost_pred_proba 컬럼이 없는 경우)
+                    if 'catboost_pred_proba' not in daily_data_copy.columns:
+                        if force_all_predictions or catboost_weight > 0:
+                            try:
+                                catboost_predicted_df = _predict_with_loaded_catboost_model(daily_data_copy, loaded_models['catboost'])
+                                if not catboost_predicted_df.empty and 'catboost_pred_proba' in catboost_predicted_df.columns:
+                                    # CatBoost 예측 결과 병합
+                                    daily_data_copy = pd.merge(
+                                        daily_data_copy,
+                                        catboost_predicted_df[['종목코드', 'catboost_pred_proba']],
+                                        on='종목코드',
+                                        how='left'
+                                    )
+                            except Exception as e:
+                                # CatBoost 예측 실패 시 경고만 출력하고 계속 진행
+                                log_warning(f"   ⚠️ [CatBoost] 예측 실패 (날짜: {date}): {e}")
+                                daily_data_copy['catboost_pred_proba'] = np.nan
+                        else:
+                            # 스킵 시에도 컬럼은 유지
+                            daily_data_copy['catboost_pred_proba'] = np.nan
+                
+                    temp_df = ensemble.calculate_final_score(daily_data_copy)
+                    temp_df['date'] = date
+                    final_df_list.append(temp_df)
+                except Exception as e:
+                    log_error(f"일별 점수 계산 중 에러 발생", exception=e, context={
+                        "date": str(date),
+                        "daily_data_rows": len(daily_data)
+                    })
+                    # 에러가 발생한 날짜는 건너뛰고 계속 진행
+                    continue
+        
+            if not final_df_list:
+                raise ValueError("계산된 점수 데이터가 없습니다")
+            
+            final_scores_df = pd.concat(final_df_list).set_index(['date', '종목코드'])
+        
+            # 병합할 컬럼 목록 (final_score는 필수, 나머지는 final_scores_df에 있으면 포함)
+            merge_cols = ['final_score']
+            optional_cols = ['ml_pred_proba', 'lgbm_pred_proba', 'catboost_pred_proba']
+            for col in optional_cols:
+                if col in final_scores_df.columns:
+                    merge_cols.append(col)
+        
+            # final_scores_df의 모든 관련 컬럼을 한 번에 병합
+            # 이렇게 하면 RF와 LGBM 예측이 모두 포함됨
+            data = data.merge(final_scores_df[merge_cols], left_index=True, right_index=True, how='left', suffixes=('', '_new'))
+        
+            # _new 접미사가 붙은 컬럼 처리 (final_scores_df의 값이 우선)
+            for col in optional_cols:
+                new_col = col + '_new'
+                if new_col in data.columns:
+                    # final_scores_df의 값이 있으면 사용, 없으면 기존 data의 값 유지
+                    mask = data[new_col].notna()
+                    if mask.any():
+                        data.loc[mask, col] = data.loc[mask, new_col]
+                    data.drop(columns=[new_col], inplace=True)
+        
+            # final_score가 없는 행(Exclude_Rank 등)도 종가·시세를 유지한다.
+            # 매수/순위는 아래에서 scored=dropna(final_score)로만 선정하고,
+            # 보유평가·손익절·캐시 저장은 가격 행이 살아 있어야 정합성이 맞다.
+            # (과거: dropna(final_score) → 종가 삭제 → 매수가 폴백으로 가짜 0% 수익)
+
+            # ============================================================
+            # 당일 등락율(전일 종가 대비) 계산
+            # - 요구사항: 당일 등락율 +29% 이상 종목은
+            #   (1) 당일 신규 매수 금지
+            #   (2) 보유 중이면 당일 매도 조건이 충족되어도 매도 제외
+            #
+            # - 계산: (당일 종가 / 전일 종가 - 1) * 100
+            # - 전일 종가가 없으면 NaN (필터 미적용)
+            # ============================================================
+            if 'daily_return_pct' not in data.columns:
+                try:
+                    # 날짜 순 정렬이 중요
+                    data = data.sort_index()
+                    daily_return = None
+
+                    # 전날종가가 있으면 그 값을 우선 사용
+                    if '전날종가' in data.columns:
+                        close = pd.to_numeric(data['종가'], errors='coerce')
+                        prev = pd.to_numeric(data['전날종가'], errors='coerce')
+                        daily_return = (close / prev - 1) * 100.0
+                        daily_return = daily_return.where(prev > 0)
+
+                    # 전날종가가 없거나 계산 실패 시 종가 pct_change로 대체
+                    if daily_return is None:
+                        closes = pd.to_numeric(data['종가'], errors='coerce')
+                        daily_return = closes.groupby(level='종목코드').pct_change() * 100.0
+
+                    data['daily_return_pct'] = daily_return
+                except Exception as e:
+                    # 계산 실패해도 백테스트는 계속 진행 (필터는 미적용)
+                    log_warning("⚠️ 당일 등락율 계산 실패: 필터를 적용하지 않고 진행합니다.", exception=e)
+                    data['daily_return_pct'] = np.nan
+        
+            log_info("최종 점수 계산 완료", context={
+                "final_scores_count": len(final_scores_df),
+                "merged_data_rows": len(data)
+            })
+        
+            # 캐시 저장 (팩터 점수 계산 완료된 데이터, final_score는 제외)
+            # final_score는 가중치에 따라 달라지므로 캐시에 저장하지 않음
+            if save_cache and cache_start_date and cache_end_date:
+                try:
+                    # final_score 컬럼을 제거한 데이터로 캐시 저장
+                    cache_data = data.drop(columns=['final_score'], errors='ignore')
+                    save_backtest_cache(cache_data, cache_start_date, cache_end_date)
+                    print(f"💾 백테스팅 캐시 파일 생성: {cache_start_date} ~ {cache_end_date} (final_score 제외)")
+                except Exception as e:
+                    log_warning(f"⚠️ 백테스팅 캐시 저장 실패: {e}")
+        
+
+        # 점수 재사용 경로에서도 등락율 컬럼 보장
         if 'daily_return_pct' not in data.columns:
             try:
-                # 날짜 순 정렬이 중요
                 data = data.sort_index()
                 daily_return = None
-
-                # 전날종가가 있으면 그 값을 우선 사용
                 if '전날종가' in data.columns:
                     close = pd.to_numeric(data['종가'], errors='coerce')
                     prev = pd.to_numeric(data['전날종가'], errors='coerce')
                     daily_return = (close / prev - 1) * 100.0
                     daily_return = daily_return.where(prev > 0)
-
-                # 전날종가가 없거나 계산 실패 시 종가 pct_change로 대체
                 if daily_return is None:
                     closes = pd.to_numeric(data['종가'], errors='coerce')
                     daily_return = closes.groupby(level='종목코드').pct_change() * 100.0
-
                 data['daily_return_pct'] = daily_return
             except Exception as e:
-                # 계산 실패해도 백테스트는 계속 진행 (필터는 미적용)
                 log_warning("⚠️ 당일 등락율 계산 실패: 필터를 적용하지 않고 진행합니다.", exception=e)
                 data['daily_return_pct'] = np.nan
-        
-        log_info("최종 점수 계산 완료", context={
-            "final_scores_count": len(final_scores_df),
-            "merged_data_rows": len(data)
-        })
-        
-        # 캐시 저장 (팩터 점수 계산 완료된 데이터, final_score는 제외)
-        # final_score는 가중치에 따라 달라지므로 캐시에 저장하지 않음
-        if save_cache and cache_start_date and cache_end_date:
-            try:
-                # final_score 컬럼을 제거한 데이터로 캐시 저장
-                cache_data = data.drop(columns=['final_score'], errors='ignore')
-                save_backtest_cache(cache_data, cache_start_date, cache_end_date)
-                print(f"💾 백테스팅 캐시 파일 생성: {cache_start_date} ~ {cache_end_date} (final_score 제외)")
-            except Exception as e:
-                log_warning(f"⚠️ 백테스팅 캐시 저장 실패: {e}")
-        
+
     except Exception as e:
         log_critical("백테스팅 초기화 중 치명적 에러", exception=e)
         raise
@@ -796,6 +895,8 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
     trade_log = []
     trade_seq = 0
     daily_dates = data.index.get_level_values('date').unique().sort_values()
+    # 보유평가/매도: 점수 유무와 무관하게 종가 asof 조회
+    close_asof_lookup = _build_close_asof_lookup(data)
     
     # 로그: 백테스팅 날짜 범위 확인
     print(f"🔍 백테스팅 날짜 범위: {daily_dates.min()} ~ {daily_dates.max()}")
@@ -840,21 +941,10 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
                 stock_info = portfolio[ticker]
                 is_holding_period_expired = (date - stock_info['buy_date']).days >= max_hold_period
 
-                # 현재 가격 조회 (데이터가 없으면 이전 가격 사용)
-                current_price = None
-                if (date, ticker) in data.index:
-                    current_price = data.loc[(date, ticker), '종가']
-                else:
-                    # 이전 가격 사용 (최대 5일 전까지)
-                    for days_back in range(1, 6):
-                        prev_date = date - timedelta(days=days_back)
-                        if (prev_date, ticker) in data.index:
-                            current_price = data.loc[(prev_date, ticker), '종가']
-                            break
-                    
-                    # 5일 내에 데이터가 없으면 매수가로 대체 (보수적 평가)
-                    if current_price is None:
-                        current_price = stock_info['buy_price']
+                # 현재 가격: 당일 종가 → 이전 마지막 유효 종가 → 매수가(최후)
+                current_price = _lookup_close_asof(
+                    close_asof_lookup, date, ticker, fallback_price=stock_info['buy_price']
+                )
                 
                 # ============================================================
                 # 상한가(급등) 예외: 당일 등락율 +29% 이상이면 당일 매도 금지
@@ -953,29 +1043,44 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
                         print(f"🔍 {date} 데이터: 점수종목 {len(scored)}개, 매수후보풀 {len(overall_top_universe)}개")
 
                 # 3) 보유 제외 후 top_n 매수
-                # 매수 제외 조건: BB>1.2 / RF−LGBM갭>0.22 → 스킵 후 다음 순위 리필
-                _pool = overall_top_universe[
-                    ~overall_top_universe.index.get_level_values('종목코드').isin(portfolio.keys())
-                ].sort_values('final_score', ascending=False)
-                _need_filter = bool(exclude_bb_gt_1_2 or exclude_rf_lgbm_gap_gt_0_22)
-                if _need_filter:
-                    _picked_rows = []
-                    for _tk, _row in _pool.iterrows():
-                        if len(_picked_rows) >= top_n:
-                            break
-                        if exclude_bb_gt_1_2 and 'BB_Position' in _row.index:
-                            _bb = _row['BB_Position']
-                            if pd.notna(_bb) and float(_bb) > 1.2:
-                                continue
-                        if exclude_rf_lgbm_gap_gt_0_22 and 'ml_pred_proba' in _row.index and 'lgbm_pred_proba' in _row.index:
-                            _ml = _row['ml_pred_proba']
-                            _lg = _row['lgbm_pred_proba']
-                            if pd.notna(_ml) and pd.notna(_lg) and (float(_ml) - float(_lg)) > 0.22:
-                                continue
-                        _picked_rows.append((_tk, _row))
-                    buy_iter = _picked_rows
+                # 당일 신규매수 스킵(시장 레짐) vs 종목 제외→다음 순위 리필 분리
+                _skip_day_buys = False
+                if exclude_kospi_disp_lt_100 and 'KOSPI_disparity_20' in daily_data.columns:
+                    try:
+                        _kd = pd.to_numeric(daily_data['KOSPI_disparity_20'], errors='coerce').dropna()
+                        if len(_kd) and float(_kd.iloc[0]) < 100.0:
+                            _skip_day_buys = True
+                    except Exception:
+                        _skip_day_buys = False
+
+                if _skip_day_buys:
+                    buy_iter = []
                 else:
-                    buy_iter = list(_pool.nlargest(top_n, 'final_score').iterrows())
+                    _pool = overall_top_universe[
+                        ~overall_top_universe.index.get_level_values('종목코드').isin(portfolio.keys())
+                    ].sort_values('final_score', ascending=False)
+                    _need_filter = bool(
+                        exclude_bb_gt_1_2 or exclude_rf_lgbm_gap_gt_0_22
+                        or exclude_rvol_le is not None or exclude_atr_ge is not None
+                    )
+                    if _need_filter:
+                        _picked_rows = []
+                        for _tk, _row in _pool.iterrows():
+                            if len(_picked_rows) >= top_n:
+                                break
+                            if _should_skip_buy_candidate(
+                                _row,
+                                exclude_bb_gt_1_2=exclude_bb_gt_1_2,
+                                exclude_rf_lgbm_gap_gt_0_22=exclude_rf_lgbm_gap_gt_0_22,
+                                rf_lgbm_gap_threshold=rf_lgbm_gap_threshold,
+                                exclude_rvol_le=exclude_rvol_le,
+                                exclude_atr_ge=exclude_atr_ge,
+                            ):
+                                continue
+                            _picked_rows.append((_tk, _row))
+                        buy_iter = _picked_rows
+                    else:
+                        buy_iter = list(_pool.nlargest(top_n, 'final_score').iterrows())
 
                 for ticker, row in buy_iter:
                     if cash >= investment_per_stock and investment_per_stock > 0:
@@ -1028,28 +1133,9 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
             current_portfolio_value = 0
             holdings_snapshot = []
             for ticker, info in portfolio.items():
-                # 현재 가격 조회 (데이터가 없으면 이전 가격 사용)
-                current_price = None
-                if (date, ticker) in data.index:
-                    current_price = data.loc[(date, ticker), '종가']
-                    # NaN 체크
-                    if pd.isna(current_price):
-                        current_price = None
-                else:
-                    # 이전 가격 사용 (최대 5일 전까지)
-                    for days_back in range(1, 6):
-                        prev_date = date - timedelta(days=days_back)
-                        if (prev_date, ticker) in data.index:
-                            current_price = data.loc[(prev_date, ticker), '종가']
-                            # NaN 체크
-                            if not pd.isna(current_price):
-                                break
-                            else:
-                                current_price = None
-                    
-                    # 5일 내에 데이터가 없으면 매수가로 대체 (보수적 평가)
-                    if current_price is None or pd.isna(current_price):
-                        current_price = info['buy_price']
+                current_price = _lookup_close_asof(
+                    close_asof_lookup, date, ticker, fallback_price=info['buy_price']
+                )
                 
                 # 가격과 주식 수가 유효한 경우에만 계산
                 if current_price is not None and not pd.isna(current_price) and info['shares'] > 0:
@@ -1264,12 +1350,19 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
         
     final_asset = portfolio_ts.iloc[-1] if not portfolio_ts.empty else initial_capital
         
-    return {"portfolio_history": portfolio_ts, "total_return": total_return, "annual_return": annual_return,
+    out = {"portfolio_history": portfolio_ts, "total_return": total_return, "annual_return": annual_return,
             "sharpe_ratio": sharpe_ratio, "mdd": mdd, "trade_log": trade_log_df, "win_rate": win_rate,
             "initial_capital": initial_capital, "final_asset": final_asset, "daily_rankings": daily_rankings,
             "daily_holdings": daily_holdings,
             "exclude_bb_gt_1_2": bool(exclude_bb_gt_1_2),
-            "exclude_rf_lgbm_gap_gt_0_22": bool(exclude_rf_lgbm_gap_gt_0_22)}
+            "exclude_rf_lgbm_gap_gt_0_22": bool(exclude_rf_lgbm_gap_gt_0_22),
+            "rf_lgbm_gap_threshold": float(rf_lgbm_gap_threshold) if exclude_rf_lgbm_gap_gt_0_22 else None,
+            "exclude_rvol_le": exclude_rvol_le,
+            "exclude_atr_ge": exclude_atr_ge,
+            "exclude_kospi_disp_lt_100": bool(exclude_kospi_disp_lt_100)}
+    if return_scored_panel:
+        out["scored_panel"] = data
+    return out
 
 
 def _resolve_oos_start_date(oos_start_date=None):
@@ -1521,6 +1614,8 @@ def create_json_report(results, output_path=None, oos_start_date=None):
             'buy_universe_rank': int(results.get('rank_to', results.get('buy_universe_rank', 0))),
             'exclude_bb_gt_1_2': bool(results.get('exclude_bb_gt_1_2', True)),
             'exclude_rf_lgbm_gap_gt_0_22': bool(results.get('exclude_rf_lgbm_gap_gt_0_22', True)),
+            'exclude_atr_ge_11': bool(results.get('exclude_atr_ge_11', True)),
+            'exclude_kospi_disp_lt_100': bool(results.get('exclude_kospi_disp_lt_100', False)),
         },
         'portfolio_history': {
             'dates': portfolio_dates,
@@ -1575,7 +1670,7 @@ def create_json_report(results, output_path=None, oos_start_date=None):
     return report_data
 
 
-def run_final_backtest(initial_capital, max_hold_period, take_profit_pct, stop_loss_pct, top_n, transaction_fee_rate, rank_from=1, rank_to=15, marcap_min_eok=1000, marcap_max_eok=None, start_date=None, end_date=None, use_cache=False, shutdown_logger_after=True, oos_start_date=None, exclude_bb_gt_1_2=True, exclude_rf_lgbm_gap_gt_0_22=True):
+def run_final_backtest(initial_capital, max_hold_period, take_profit_pct, stop_loss_pct, top_n, transaction_fee_rate, rank_from=1, rank_to=15, marcap_min_eok=1000, marcap_max_eok=None, start_date=None, end_date=None, use_cache=False, shutdown_logger_after=True, oos_start_date=None, exclude_bb_gt_1_2=True, exclude_rf_lgbm_gap_gt_0_22=True, exclude_atr_ge_11=True, exclude_kospi_disp_lt_100=False):
     """최종 백테스팅 실행 - 강화된 에러 처리
     
     Args:
@@ -1596,6 +1691,8 @@ def run_final_backtest(initial_capital, max_hold_period, take_profit_pct, stop_l
         oos_start_date: OOS 시작일 (None이면 metadata train_end_date 폴백)
         exclude_bb_gt_1_2: True면 BB_Position > 1.2 매수 제외 (기본 True)
         exclude_rf_lgbm_gap_gt_0_22: True면 (RF−LGBM) > 0.22 매수 제외 (기본 True)
+        exclude_atr_ge_11: True면 ATRr_20 >= 11 매수 제외 (기본 True)
+        exclude_kospi_disp_lt_100: True면 KOSPI_disparity_20 < 100인 날 신규매수 스킵 (기본 False)
     """
     start_time = time.time()
     
@@ -1622,6 +1719,8 @@ def run_final_backtest(initial_capital, max_hold_period, take_profit_pct, stop_l
         log_info(f"   └─ 거래 수수료: {transaction_fee_rate}%")
         log_info(f"   └─ 매수제외 BB>1.2: {'ON' if exclude_bb_gt_1_2 else 'OFF'}")
         log_info(f"   └─ 매수제외 RF−LGBM갭>0.22: {'ON' if exclude_rf_lgbm_gap_gt_0_22 else 'OFF'}")
+        log_info(f"   └─ 매수제외 ATRr20≥11: {'ON' if exclude_atr_ge_11 else 'OFF'}")
+        log_info(f"   └─ 당일스킵 KOSPI이격<100: {'ON' if exclude_kospi_disp_lt_100 else 'OFF'}")
         log_info(f"   └─ 테스트 기간: {start_date} ~ {end_date}")
         log_info(f"   └─ 캐시 사용: {'예' if use_cache else '아니오'}")
         
@@ -1926,6 +2025,8 @@ def run_final_backtest(initial_capital, max_hold_period, take_profit_pct, stop_l
                 cache_end_date=end_date,
                 exclude_bb_gt_1_2=exclude_bb_gt_1_2,
                 exclude_rf_lgbm_gap_gt_0_22=exclude_rf_lgbm_gap_gt_0_22,
+                exclude_atr_ge=11.0 if exclude_atr_ge_11 else None,
+                exclude_kospi_disp_lt_100=exclude_kospi_disp_lt_100,
             )
             
             # 결과에 메타데이터 추가
@@ -1942,6 +2043,8 @@ def run_final_backtest(initial_capital, max_hold_period, take_profit_pct, stop_l
             backtest_results['buy_universe_rank'] = rank_to
             backtest_results['exclude_bb_gt_1_2'] = bool(exclude_bb_gt_1_2)
             backtest_results['exclude_rf_lgbm_gap_gt_0_22'] = bool(exclude_rf_lgbm_gap_gt_0_22)
+            backtest_results['exclude_atr_ge_11'] = bool(exclude_atr_ge_11)
+            backtest_results['exclude_kospi_disp_lt_100'] = bool(exclude_kospi_disp_lt_100)
             backtest_results['securities_transaction_tax_rate'] = SECURITIES_TRANSACTION_TAX_RATE
             backtest_results['oos_start_date'] = oos_start_date
             # 캐시 정보 추가
@@ -2038,7 +2141,16 @@ if __name__ == '__main__':
                         help='Exclude buys when RF-LGBM gap > 0.22 (default: on)')
     parser.add_argument('--no-exclude-rf-lgbm-gap-gt-022', dest='exclude_rf_lgbm_gap_gt_0_22', action='store_false',
                         help='Do not exclude RF-LGBM gap > 0.22')
-    parser.set_defaults(exclude_bb_gt_1_2=True, exclude_rf_lgbm_gap_gt_0_22=True)
+    parser.add_argument('--exclude-atr-ge-11', dest='exclude_atr_ge_11', action='store_true',
+                        help='Exclude buys when ATRr_20 >= 11 (default: on)')
+    parser.add_argument('--no-exclude-atr-ge-11', dest='exclude_atr_ge_11', action='store_false',
+                        help='Do not exclude ATRr_20 >= 11')
+    parser.add_argument('--exclude-kospi-disp-lt-100', dest='exclude_kospi_disp_lt_100', action='store_true',
+                        help='Skip all new buys when KOSPI_disparity_20 < 100 (default: off)')
+    parser.add_argument('--no-exclude-kospi-disp-lt-100', dest='exclude_kospi_disp_lt_100', action='store_false',
+                        help='Do not skip buys by KOSPI_disparity_20 < 100')
+    parser.set_defaults(exclude_bb_gt_1_2=True, exclude_rf_lgbm_gap_gt_0_22=True, exclude_atr_ge_11=True,
+                        exclude_kospi_disp_lt_100=False)
     args = parser.parse_args()
 
     if args.capital <= 0:
@@ -2063,5 +2175,7 @@ if __name__ == '__main__':
             oos_start_date=args.oos_start,
             exclude_bb_gt_1_2=args.exclude_bb_gt_1_2,
             exclude_rf_lgbm_gap_gt_0_22=args.exclude_rf_lgbm_gap_gt_0_22,
+            exclude_atr_ge_11=args.exclude_atr_ge_11,
+            exclude_kospi_disp_lt_100=args.exclude_kospi_disp_lt_100,
         )
 

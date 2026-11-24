@@ -751,7 +751,9 @@ $(document).ready(function() {
             end_date: endDate,
             use_cache: $('#use_cache_checkbox').is(':checked'),
             exclude_bb_gt_1_2: $('#exclude_bb_gt_12_checkbox').is(':checked'),
-            exclude_rf_lgbm_gap_gt_0_22: $('#exclude_rf_lgbm_gap_checkbox').is(':checked')
+            exclude_rf_lgbm_gap_gt_0_22: $('#exclude_rf_lgbm_gap_checkbox').is(':checked'),
+            exclude_atr_ge_11: $('#exclude_atr_ge_11_checkbox').is(':checked'),
+            exclude_kospi_disp_lt_100: $('#exclude_kospi_disp_lt_100_checkbox').is(':checked')
         };
         
         // 서버 상태 확인 후 진행
@@ -920,7 +922,9 @@ $(document).ready(function() {
             end_date: $('#modal_end_date').val(),
             use_cache: true,  // 캐시 사용 강제
             exclude_bb_gt_1_2: $('#exclude_bb_gt_12_checkbox').is(':checked'),
-            exclude_rf_lgbm_gap_gt_0_22: $('#exclude_rf_lgbm_gap_checkbox').is(':checked')
+            exclude_rf_lgbm_gap_gt_0_22: $('#exclude_rf_lgbm_gap_checkbox').is(':checked'),
+            exclude_atr_ge_11: $('#exclude_atr_ge_11_checkbox').is(':checked'),
+            exclude_kospi_disp_lt_100: $('#exclude_kospi_disp_lt_100_checkbox').is(':checked')
         };
         
         // 진행 모달 표시
@@ -1275,8 +1279,10 @@ $(document).ready(function() {
                                 <div class="col-md-3 mb-2"><strong>매수 종목 수:</strong> ${params.top_n}개</div>
                                 <div class="col-md-3 mb-2"><strong>매수 대상:</strong> ${rankFromLabel}~${rankToLabel}위</div>
                                 <div class="col-md-3 mb-2"><strong>시가총액:</strong> ${marcapMinLabel} ~ ${marcapMaxLabel}</div>
-                                <div class="col-md-3 mb-2"><strong>BB&gt;1.2 매수제외:</strong> ${params.exclude_bb_gt_1_2 === false ? 'OFF' : 'ON'}</div>
-                                <div class="col-md-3 mb-2"><strong>RF−LGBM갭&gt;0.22 제외:</strong> ${params.exclude_rf_lgbm_gap_gt_0_22 === false ? 'OFF' : 'ON'}</div>
+                                <div class="col-md-3 mb-2"><strong>BB&gt;1.2 리필제외:</strong> ${params.exclude_bb_gt_1_2 === false ? 'OFF' : 'ON'}</div>
+                                <div class="col-md-3 mb-2"><strong>RF−LGBM갭&gt;0.22 리필제외:</strong> ${params.exclude_rf_lgbm_gap_gt_0_22 === false ? 'OFF' : 'ON'}</div>
+                                <div class="col-md-3 mb-2"><strong>ATRr20≥11 리필제외:</strong> ${params.exclude_atr_ge_11 === false ? 'OFF' : 'ON'}</div>
+                                <div class="col-md-3 mb-2"><strong>코스피이격&lt;100 당일스킵:</strong> ${params.exclude_kospi_disp_lt_100 === true ? 'ON' : 'OFF'}</div>
                             </div>
                         </div>
                     </div>

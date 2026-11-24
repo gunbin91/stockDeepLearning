@@ -1518,6 +1518,18 @@ def start_backtest():
                     command.append('--exclude-rf-lgbm-gap-gt-022')
                 else:
                     command.append('--no-exclude-rf-lgbm-gap-gt-022')
+
+                # ATRr_20 >= 11 매수 제외 (기본 ON)
+                if data.get('exclude_atr_ge_11', True):
+                    command.append('--exclude-atr-ge-11')
+                else:
+                    command.append('--no-exclude-atr-ge-11')
+
+                # KOSPI_disparity_20 < 100 당일 신규매수 스킵 (기본 OFF)
+                if data.get('exclude_kospi_disp_lt_100', False):
+                    command.append('--exclude-kospi-disp-lt-100')
+                else:
+                    command.append('--no-exclude-kospi-disp-lt-100')
                 
                 env = os.environ.copy()
                 env['PYTHONIOENCODING'] = 'utf-8'
@@ -1919,6 +1931,8 @@ def optimize_weights():
             'use_cache': True,  # 캐시 사용 강제
             'exclude_bb_gt_1_2': bool(data.get('exclude_bb_gt_1_2', True)),
             'exclude_rf_lgbm_gap_gt_0_22': bool(data.get('exclude_rf_lgbm_gap_gt_0_22', True)),
+            'exclude_atr_ge_11': bool(data.get('exclude_atr_ge_11', True)),
+            'exclude_kospi_disp_lt_100': bool(data.get('exclude_kospi_disp_lt_100', False)),
         }
         
         # 날짜 유효성 검증
@@ -2015,6 +2029,8 @@ def optimize_weights_sync(backtest_params):
                     shutdown_logger_after=False,  # 최적화 중에는 logger 종료하지 않음
                     exclude_bb_gt_1_2=backtest_params.get('exclude_bb_gt_1_2', True),
                     exclude_rf_lgbm_gap_gt_0_22=backtest_params.get('exclude_rf_lgbm_gap_gt_0_22', True),
+                    exclude_atr_ge_11=backtest_params.get('exclude_atr_ge_11', True),
+                    exclude_kospi_disp_lt_100=backtest_params.get('exclude_kospi_disp_lt_100', False),
                 )
                 
                 # 결과 수집

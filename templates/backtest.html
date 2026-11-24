@@ -179,6 +179,7 @@
                     <div class="mb-3">
                         <label class="form-label">매수 제외 조건</label>
                         <div class="border rounded p-3 bg-light">
+                            <div class="small text-muted fw-semibold mb-2">종목 제외 → 다음 순위 리필</div>
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" id="exclude_bb_gt_12_checkbox" checked>
                                 <label class="form-check-label" for="exclude_bb_gt_12_checkbox">
@@ -191,7 +192,23 @@
                                 <label class="form-check-label" for="exclude_rf_lgbm_gap_checkbox">
                                     RF−LGBM 갭 &gt; 0.22 제외
                                 </label>
-                                <div class="form-text mb-0">RF 확률이 LGBM보다 0.22 이상 높으면(RF만 과열로 밀어 올리는 자리) 매수하지 않고 다음 순위로 리필합니다.</div>
+                                <div class="form-text">RF 확률이 LGBM보다 0.22 이상 높으면(RF만 과열로 밀어 올리는 자리) 매수하지 않고 다음 순위로 리필합니다.</div>
+                            </div>
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="exclude_atr_ge_11_checkbox" checked>
+                                <label class="form-check-label" for="exclude_atr_ge_11_checkbox">
+                                    ATRr_20 ≥ 11 제외
+                                </label>
+                                <div class="form-text">20일 ATR 비율(%)이 11 이상인 고변동 종목은 매수하지 않고 다음 순위로 리필합니다.</div>
+                            </div>
+                            <hr class="my-3">
+                            <div class="small text-muted fw-semibold mb-2">당일 신규매수 스킵</div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="exclude_kospi_disp_lt_100_checkbox">
+                                <label class="form-check-label" for="exclude_kospi_disp_lt_100_checkbox">
+                                    KOSPI_disparity_20 &lt; 100 스킵
+                                </label>
+                                <div class="form-text mb-0">코스피가 20일선 아래면 그날 신규매수를 전부 하지 않습니다. (보유 청산은 그대로)</div>
                             </div>
                         </div>
                     </div>
