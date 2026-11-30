@@ -1525,7 +1525,7 @@ def start_backtest():
                 else:
                     command.append('--no-exclude-atr-ge-11')
 
-                # KOSPI_disparity_20 < 100 당일 신규매수 스킵 (기본 OFF)
+                # KOSPI_disparity_20 < 100 AND KOSPI_MA20_Slope < 0.15 당일 신규매수 스킵 (기본 OFF)
                 if data.get('exclude_kospi_disp_lt_100', False):
                     command.append('--exclude-kospi-disp-lt-100')
                 else:

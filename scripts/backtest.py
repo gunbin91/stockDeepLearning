@@ -599,7 +599,7 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
         rf_lgbm_gap_threshold: RF−LGBM 갭 제외 임계값 (기본 0.22)
         exclude_rvol_le: RVOL이 이 값 이하면 매수 제외 (None=미사용)
         exclude_atr_ge: ATRr_20이 이 값 이상이면 매수 제외 (None=미사용)
-        exclude_kospi_disp_lt_100: True면 KOSPI_disparity_20 < 100인 날 신규매수 전부 스킵 (기본 False)
+        exclude_kospi_disp_lt_100: True면 KOSPI_disparity_20 < 100 AND KOSPI_MA20_Slope < 0.15인 날 신규매수 스킵 (기본 False)
         data_already_scored: True면 점수/예측 재계산 생략 (A/B 실험용)
         return_scored_panel: True면 결과 dict에 scored_panel 포함
     """
@@ -1048,8 +1048,14 @@ def run_detailed_backtest(data, weights, initial_capital, top_n, max_hold_period
                 if exclude_kospi_disp_lt_100 and 'KOSPI_disparity_20' in daily_data.columns:
                     try:
                         _kd = pd.to_numeric(daily_data['KOSPI_disparity_20'], errors='coerce').dropna()
+                        _ks = (
+                            pd.to_numeric(daily_data['KOSPI_MA20_Slope'], errors='coerce').dropna()
+                            if 'KOSPI_MA20_Slope' in daily_data.columns else pd.Series(dtype=float)
+                        )
+                        # 코스피 20일선 아래 AND 기울기 미회복(<0.15)일 때만 당일 신규매수 스킵
                         if len(_kd) and float(_kd.iloc[0]) < 100.0:
-                            _skip_day_buys = True
+                            if len(_ks) == 0 or float(_ks.iloc[0]) < 0.15:
+                                _skip_day_buys = True
                     except Exception:
                         _skip_day_buys = False
 
@@ -1692,7 +1698,7 @@ def run_final_backtest(initial_capital, max_hold_period, take_profit_pct, stop_l
         exclude_bb_gt_1_2: True면 BB_Position > 1.2 매수 제외 (기본 True)
         exclude_rf_lgbm_gap_gt_0_22: True면 (RF−LGBM) > 0.22 매수 제외 (기본 True)
         exclude_atr_ge_11: True면 ATRr_20 >= 11 매수 제외 (기본 True)
-        exclude_kospi_disp_lt_100: True면 KOSPI_disparity_20 < 100인 날 신규매수 스킵 (기본 False)
+        exclude_kospi_disp_lt_100: True면 KOSPI_disparity_20 < 100 AND KOSPI_MA20_Slope < 0.15인 날 신규매수 스킵 (기본 False)
     """
     start_time = time.time()
     
@@ -1720,7 +1726,7 @@ def run_final_backtest(initial_capital, max_hold_period, take_profit_pct, stop_l
         log_info(f"   └─ 매수제외 BB>1.2: {'ON' if exclude_bb_gt_1_2 else 'OFF'}")
         log_info(f"   └─ 매수제외 RF−LGBM갭>0.22: {'ON' if exclude_rf_lgbm_gap_gt_0_22 else 'OFF'}")
         log_info(f"   └─ 매수제외 ATRr20≥11: {'ON' if exclude_atr_ge_11 else 'OFF'}")
-        log_info(f"   └─ 당일스킵 KOSPI이격<100: {'ON' if exclude_kospi_disp_lt_100 else 'OFF'}")
+        log_info(f"   └─ 당일스킵 KOSPI이격<100&기울기<0.15: {'ON' if exclude_kospi_disp_lt_100 else 'OFF'}")
         log_info(f"   └─ 테스트 기간: {start_date} ~ {end_date}")
         log_info(f"   └─ 캐시 사용: {'예' if use_cache else '아니오'}")
         
@@ -2146,9 +2152,9 @@ if __name__ == '__main__':
     parser.add_argument('--no-exclude-atr-ge-11', dest='exclude_atr_ge_11', action='store_false',
                         help='Do not exclude ATRr_20 >= 11')
     parser.add_argument('--exclude-kospi-disp-lt-100', dest='exclude_kospi_disp_lt_100', action='store_true',
-                        help='Skip all new buys when KOSPI_disparity_20 < 100 (default: off)')
+                        help='Skip new buys when KOSPI_disparity_20 < 100 AND KOSPI_MA20_Slope < 0.15 (default: off)')
     parser.add_argument('--no-exclude-kospi-disp-lt-100', dest='exclude_kospi_disp_lt_100', action='store_false',
-                        help='Do not skip buys by KOSPI_disparity_20 < 100')
+                        help='Do not skip by KOSPI_disp<100 & slope<0.15')
     parser.set_defaults(exclude_bb_gt_1_2=True, exclude_rf_lgbm_gap_gt_0_22=True, exclude_atr_ge_11=True,
                         exclude_kospi_disp_lt_100=False)
     args = parser.parse_args()

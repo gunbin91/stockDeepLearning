@@ -1282,7 +1282,7 @@ $(document).ready(function() {
                                 <div class="col-md-3 mb-2"><strong>BB&gt;1.2 리필제외:</strong> ${params.exclude_bb_gt_1_2 === false ? 'OFF' : 'ON'}</div>
                                 <div class="col-md-3 mb-2"><strong>RF−LGBM갭&gt;0.22 리필제외:</strong> ${params.exclude_rf_lgbm_gap_gt_0_22 === false ? 'OFF' : 'ON'}</div>
                                 <div class="col-md-3 mb-2"><strong>ATRr20≥11 리필제외:</strong> ${params.exclude_atr_ge_11 === false ? 'OFF' : 'ON'}</div>
-                                <div class="col-md-3 mb-2"><strong>코스피이격&lt;100 당일스킵:</strong> ${params.exclude_kospi_disp_lt_100 === true ? 'ON' : 'OFF'}</div>
+                                <div class="col-md-3 mb-2"><strong>코스피약세∧기울기&lt;0.15 스킵:</strong> ${params.exclude_kospi_disp_lt_100 === true ? 'ON' : 'OFF'}</div>
                             </div>
                         </div>
                     </div>
