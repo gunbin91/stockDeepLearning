@@ -119,8 +119,8 @@ def run_analysis(analysis_date_str):
         # 1단계: 종목 목록 수집
         log_info("전체 종목 목록 수신 중...")
         try:
-            # 백테스트와 동일하게 시총 100억 이상 수집. 1000억 미만 제외는 최종 점수(Exclude_Rank)에서만 적용.
-            stock_list_df = data_fetcher.fetch_stock_list(min_marcap=10_000_000_000)
+            # 수집 시총 컷 없음(전종목). 1000억 미만 등은 최종 점수(Exclude_Rank)에서만 제외.
+            stock_list_df = data_fetcher.fetch_stock_list(min_marcap=0)
             if stock_list_df.empty:
                 error_msg = "종목 목록을 가져오는 데 실패했습니다."
                 log_error(error_msg)

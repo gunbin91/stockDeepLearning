@@ -1813,11 +1813,15 @@ def run_final_backtest(initial_capital, max_hold_period, take_profit_pct, stop_l
                 log_info(f"   📅 데이터 수집 기간: {backtest_start_date_with_warmup} ~ {end_date} (Warmup 400일 포함)")
                 
                 # 팩터 점수 계산은 현재 계산할 팩터가 없으므로 스킵
+                # 수집 시총 컷(100억) 제거: 전종목 수집 후 CS/점수 안정화
+                # (매수 랭킹의 시총 1000억 미만 제외는 apply_daily_exclusion=True로 유지)
+                log_info("   📦 백테스트 수집: 시총 100억 컷 없이 전종목 수집 (min_marcap=0)")
                 test_data = data_processor.get_preprocessed_data(
                     backtest_start_date_with_warmup,
                     end_date,
                     skip_factor_scores=True,
                     apply_daily_exclusion=True,
+                    min_marcap=0,
                 )
                 
                 # 즉시 빈 데이터 검증 (초기 수집/병합 실패 조기 발견)

@@ -2205,6 +2205,7 @@ def calculate_feature_correlation():
                 end_date,
                 skip_factor_scores=True,
                 apply_daily_exclusion=True,
+                min_marcap=0,
             )
             
             if feature_data is None or feature_data.empty:
