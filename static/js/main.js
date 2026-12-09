@@ -36,10 +36,14 @@ $(document).ready(function() {
         
         socket.on('connect', function() {
             console.log('WebSocket 연결됨');
-            // 초기 연결 시에만 토스트 표시
-            if (!window.initialConnection) {
-                showToast('서버에 연결되었습니다.', 'success');
-                window.initialConnection = true;
+            // 탭/페이지 이동마다 뜨지 않도록: 세션당 1회만 표시
+            try {
+                if (!sessionStorage.getItem('wsConnectedToastShown')) {
+                    sessionStorage.setItem('wsConnectedToastShown', '1');
+                    showToast('서버에 연결되었습니다.', 'success');
+                }
+            } catch (e) {
+                // storage 불가 시 토스트 생략 (반복 알림 방지)
             }
             // 연결 시 서버 상태 동기화
             syncServerStatus();
@@ -88,27 +92,55 @@ $(document).ready(function() {
     }
     
     function setupCommonEventListeners() {
-        // 다크 모드 토글
-        $('#darkModeToggle').on('click', function() {
-            $('body').toggleClass('dark-mode');
-            
-            // 버튼 텍스트 업데이트
-            if ($('body').hasClass('dark-mode')) {
-                $(this).text('라이트 모드');
-                localStorage.setItem('darkMode', 'enabled');
-            } else {
-                $(this).text('다크 모드');
-                localStorage.setItem('darkMode', 'disabled');
-            }
-        });
-        
-        // 다크 모드 설정 로드
-        if (localStorage.getItem('darkMode') === 'enabled') {
-            $('body').addClass('dark-mode');
-            $('#darkModeToggle').text('라이트 모드');
-        } else {
-            $('#darkModeToggle').text('다크 모드');
+        // 밝기 모드 토글 (light / soft-dark)
+        function applyTheme(theme) {
+            const next = (theme === 'light') ? 'light' : 'soft-dark';
+            document.documentElement.setAttribute('data-theme', next);
+            try { localStorage.setItem('uiTheme', next); } catch (e) {}
+            const label = next === 'light' ? '라이트' : '소프트 다크';
+            const icon = next === 'light' ? 'fa-sun' : 'fa-moon';
+            $('#themeToggleLabel').text(label);
+            $('#themeToggleBtn').find('i').attr('class', `fas ${icon} me-1`);
         }
+
+        const savedTheme = (function() {
+            try { return localStorage.getItem('uiTheme'); } catch (e) { return null; }
+        })();
+        applyTheme(savedTheme || document.documentElement.getAttribute('data-theme') || 'soft-dark');
+
+        $('#themeToggleBtn').on('click', function() {
+            const current = document.documentElement.getAttribute('data-theme') || 'soft-dark';
+            applyTheme(current === 'light' ? 'soft-dark' : 'light');
+        });
+
+        // 레이아웃 너비 토글 (기본 / 넓게) — 페이지 셸 max-width 확장
+        function applyLayoutWidth(wide) {
+            const isWide = !!wide;
+            document.documentElement.setAttribute('data-layout', isWide ? 'wide' : 'default');
+            try { localStorage.setItem('uiLayoutWide', isWide ? '1' : '0'); } catch (e) {}
+            $('#layoutWidthToggleLabel').text(isWide ? '기본 폭' : '넓게');
+            $('#layoutWidthToggleBtn').find('i').attr(
+                'class',
+                isWide ? 'fas fa-compress-alt me-1' : 'fas fa-expand-alt me-1'
+            );
+            $('#layoutWidthToggleBtn').toggleClass('is-active', isWide);
+            // DataTables 폭 재계산 (있을 때만)
+            try {
+                if ($.fn.DataTable) {
+                    $.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+                }
+            } catch (e) {}
+        }
+
+        const savedWide = (function() {
+            try { return localStorage.getItem('uiLayoutWide') === '1'; } catch (e) { return false; }
+        })();
+        applyLayoutWidth(savedWide || document.documentElement.getAttribute('data-layout') === 'wide');
+
+        $('#layoutWidthToggleBtn').on('click', function() {
+            const nowWide = document.documentElement.getAttribute('data-layout') === 'wide';
+            applyLayoutWidth(!nowWide);
+        });
         
         // 토스트 알림 자동 숨김
         $('.toast').on('hidden.bs.toast', function() {
@@ -208,16 +240,16 @@ $(document).ready(function() {
                 },
                 columnDefs: [
                     { targets: [0], width: '70px', className: 'text-center' },      // 최종순위
-                    { targets: [1], width: '120px' },     // 종목명
-                    { targets: [2], width: '80px', className: 'text-center' },     // 종목코드
-                    { targets: [3], width: '100px', className: 'text-end' },  // 현재가
-                    { targets: [4], width: '80px', className: 'text-end' },  // 등락율
-                    { targets: [5], width: '100px', className: 'text-end' },      // 기준일가
-                    { targets: [6], width: '90px', className: 'text-end' }, // 최종점수
-                    { targets: [7], width: '100px', className: 'text-end' }, // RF상승확률
-                    { targets: [8], width: '110px', className: 'text-end' }, // LGBM상승확률
-                    { targets: [9], width: '120px', className: 'text-end' }, // CatBoost상승확률
-                    { targets: [10], width: '100px', className: 'text-end' }       // 시가총액
+                    { targets: [1], width: '120px', className: 'text-start' },     // 종목명
+                    { targets: [2], width: '80px', className: 'text-start' },     // 종목코드
+                    { targets: [3], width: '100px', className: 'text-start' },  // 현재가
+                    { targets: [4], width: '80px', className: 'text-start' },  // 등락율
+                    { targets: [5], width: '100px', className: 'text-start' },      // 기준일가
+                    { targets: [6], width: '90px', className: 'text-start' }, // 최종점수
+                    { targets: [7], width: '100px', className: 'text-start' }, // RF상승확률
+                    { targets: [8], width: '110px', className: 'text-start' }, // LGBM상승확률
+                    { targets: [9], width: '120px', className: 'text-start' }, // CatBoost상승확률
+                    { targets: [10], width: '100px', className: 'text-start' }       // 시가총액
                 ],
                 responsive: false,
                 drawCallback: function() {
@@ -1201,7 +1233,7 @@ $(document).ready(function() {
             <div class="row mb-4">
                 <div class="col-12">
                     <div class="card">
-                        <div class="card-header bg-primary text-white">
+                        <div class="card-header">
                             <h5 class="mb-0"><i class="fas fa-chart-line me-2"></i>성과 지표</h5>
                         </div>
                         <div class="card-body">
@@ -1266,7 +1298,7 @@ $(document).ready(function() {
             <div class="row mb-4">
                 <div class="col-12">
                     <div class="card">
-                        <div class="card-header bg-info text-white">
+                        <div class="card-header">
                             <h5 class="mb-0"><i class="fas fa-cogs me-2"></i>전략 파라미터</h5>
                         </div>
                         <div class="card-body">
@@ -1295,7 +1327,7 @@ $(document).ready(function() {
             <div class="row mb-4">
                 <div class="col-12">
                     <div class="card">
-                        <div class="card-header bg-success text-white">
+                        <div class="card-header">
                             <h5 class="mb-0"><i class="fas fa-chart-area me-2"></i>포트폴리오 성과 차트</h5>
                         </div>
                         <div class="card-body">
@@ -1313,7 +1345,7 @@ $(document).ready(function() {
                 <div class="row mb-4">
                     <div class="col-12">
                         <div class="card">
-                            <div class="card-header bg-warning text-dark">
+                            <div class="card-header">
                                 <h5 class="mb-0"><i class="fas fa-list me-2"></i>상세 매매 기록</h5>
                             </div>
                             <div class="card-body">
@@ -1336,11 +1368,10 @@ $(document).ready(function() {
                                                 <th>누적 실현손익</th>
                                                 <th>매수금액</th>
                                                 <th>시가총액</th>
-                                                <th>총자산</th>
+                                                <th>RF 확률</th>
+                                                <th>LGBM 확률</th>
+                                                <th>CB 확률</th>
                                                 <th>최종점수</th>
-                                                <th>RF상승확률</th>
-                                                <th>LGBM상승확률</th>
-                                                <th>CatBoost상승확률</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1378,15 +1409,14 @@ $(document).ready(function() {
                         <td class="text-end">${trade.buy_price !== null && trade.buy_price !== undefined ? formatCurrency(trade.buy_price) : 'N/A'}</td>
                         <td class="text-end">${trade.sell_price !== null && trade.sell_price !== undefined ? formatCurrency(trade.sell_price) : 'N/A'}</td>
                         <td class="text-end ${returnClass} fw-bold">${trade.return !== null && trade.return !== undefined ? formatPercent(trade.return) : 'N/A'}</td>
-                        <td class="text-end ${profitClass} fw-bold">${trade.profit !== null && trade.profit !== undefined ? formatCurrency(trade.profit) : 'N/A'}</td>
+                        <td class="text-end text-nowrap ${profitClass} fw-bold">${trade.profit !== null && trade.profit !== undefined ? formatCurrency(trade.profit) : 'N/A'}</td>
                         <td class="text-end ${cumulativeProfitClass} fw-bold">${trade.cumulative_profit !== null && trade.cumulative_profit !== undefined ? formatCurrency(trade.cumulative_profit) : 'N/A'}</td>
                         <td class="text-end">${trade.buy_amount !== null && trade.buy_amount !== undefined ? formatCurrency(trade.buy_amount) : 'N/A'}</td>
-                        <td class="text-end">${trade.buy_market_cap !== null && trade.buy_market_cap !== undefined ? formatMarketCap(trade.buy_market_cap) : 'N/A'}</td>
-                        <td class="text-end">${trade.total_asset !== null && trade.total_asset !== undefined ? formatCurrency(trade.total_asset) : 'N/A'}</td>
-                        <td class="text-end">${trade.final_score !== null && trade.final_score !== undefined ? trade.final_score.toFixed(2) : 'N/A'}</td>
+                        <td class="text-end text-nowrap">${trade.buy_market_cap !== null && trade.buy_market_cap !== undefined ? formatMarketCap(trade.buy_market_cap) : 'N/A'}</td>
                         <td class="text-end">${trade.ml_pred_proba !== null && trade.ml_pred_proba !== undefined ? (trade.ml_pred_proba * 100).toFixed(2) + '%' : 'N/A'}</td>
                         <td class="text-end">${trade.lgbm_pred_proba !== null && trade.lgbm_pred_proba !== undefined ? (trade.lgbm_pred_proba * 100).toFixed(2) + '%' : '-'}</td>
                         <td class="text-end">${trade.catboost_pred_proba !== null && trade.catboost_pred_proba !== undefined ? (trade.catboost_pred_proba * 100).toFixed(2) + '%' : '-'}</td>
+                        <td class="text-end">${trade.final_score !== null && trade.final_score !== undefined ? trade.final_score.toFixed(2) : 'N/A'}</td>
                     </tr>
                 `;
             });
@@ -1431,29 +1461,28 @@ $(document).ready(function() {
                     },
                     scrollX: true,
                     scrollCollapse: true,
-                    responsive: false,  // scrollX와 함께 사용 시 responsive는 false
+                    responsive: false,
                     autoWidth: false,
                     columnDefs: [
-                        { targets: 0, visible: false, searchable: false }, // trade_seq (숨김 정렬용)
-                        { width: "100px", targets: 1 },  // 거래일
-                        { width: "80px", targets: 2 },   // 구분
-                        { width: "120px", targets: 3 }, // 종목명
-                        { width: "100px", targets: 4 },  // 종목코드
-                        { width: "100px", targets: 5 },  // 매수일
-                        { width: "100px", targets: 6 },  // 매도일
-                        { width: "80px", targets: 7 },   // 보유기간
-                        { width: "100px", targets: 8 },  // 매수가
-                        { width: "100px", targets: 9 },  // 매도가
-                        { width: "100px", targets: 10 },  // 수익률
-                        { width: "120px", targets: 11 }, // 실현손익
-                        { width: "120px", targets: 12 }, // 누적 실현손익
-                        { width: "120px", targets: 13 }, // 매수금액
-                        { width: "120px", targets: 14 }, // 시가총액
-                        { width: "120px", targets: 15 }, // 총자산
-                        { width: "100px", targets: 16 }, // 최종점수
-                        { width: "100px", targets: 17 }, // RF상승확률
-                        { width: "100px", targets: 18 }, // LGBM상승확률
-                        { width: "120px", targets: 19 }  // CatBoost상승확률
+                        { targets: 0, visible: false, searchable: false },
+                        { width: "100px", targets: 1 },
+                        { width: "80px", targets: 2 },
+                        { width: "155px", targets: 3 },
+                        { width: "100px", targets: 4 },
+                        { width: "100px", targets: 5 },
+                        { width: "100px", targets: 6 },
+                        { width: "80px", targets: 7 },
+                        { width: "100px", targets: 8 },
+                        { width: "100px", targets: 9 },
+                        { width: "100px", targets: 10 },
+                        { width: "145px", targets: 11, className: 'text-nowrap' },
+                        { width: "130px", targets: 12 },
+                        { width: "120px", targets: 13 },
+                        { width: "130px", targets: 14, className: 'text-nowrap' },
+                        { width: "72px", targets: 15 },
+                        { width: "78px", targets: 16 },
+                        { width: "72px", targets: 17 },
+                        { width: "90px", targets: 18 }
                     ]
                 });
             }

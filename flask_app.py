@@ -893,7 +893,7 @@ def create_stock_chart(ticker_code, stock_name):
 
 @app.route('/')
 def index():
-    """메인 페이지 - 주식 추천 시스템"""
+    """메인 페이지 - 실시간 분석"""
     # 기존 분석 결과가 있으면 로드
     analysis_result, market_condition, analysis_date = load_cached_analysis_result()
     

@@ -1,11 +1,30 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-theme="soft-dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}AI 주식 분석 시스템{% endblock %}</title>
     <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
-    
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('uiTheme');
+          if (t === 'light' || t === 'soft-dark') {
+            document.documentElement.setAttribute('data-theme', t);
+          }
+          if (localStorage.getItem('uiLayoutWide') === '1') {
+            document.documentElement.setAttribute('data-layout', 'wide');
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    <!-- Fonts: Pretendard + IBM Plex Mono / Sans KR -->
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Font Awesome -->
@@ -16,15 +35,15 @@
     <link href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <!-- Custom CSS -->
     <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
-    
+
     {% block extra_head %}{% endblock %}
 </head>
 <body>
     <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+    <nav class="navbar navbar-expand-lg navbar-dark app-navbar sticky-top">
         <div class="container-fluid">
             <a class="navbar-brand" href="{{ url_for('index') }}">
-                <i class="fas fa-chart-line me-2"></i>AI 주식 분석 시스템
+                <i class="fas fa-chart-line me-2"></i>AI 주식 분석
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
                 <span class="navbar-toggler-icon"></span>
@@ -33,7 +52,7 @@
                 <ul class="navbar-nav me-auto">
                     <li class="nav-item">
                         <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}">
-                            <i class="fas fa-search me-1"></i>주식 추천
+                            <i class="fas fa-search me-1"></i>실시간 분석
                         </a>
                     </li>
                     <li class="nav-item">
@@ -43,16 +62,22 @@
                     </li>
                     <li class="nav-item">
                         <a class="nav-link {% if request.endpoint == 'backtest' %}active{% endif %}" href="{{ url_for('backtest') }}">
-                            <i class="fas fa-chart-bar me-1"></i>백테스팅 리포트
+                            <i class="fas fa-chart-bar me-1"></i>백테스팅
                         </a>
                     </li>
                 </ul>
+                <button type="button" class="btn theme-toggle-btn ms-lg-2" id="layoutWidthToggleBtn" title="레이아웃 너비 전환">
+                    <i class="fas fa-expand-alt me-1"></i><span id="layoutWidthToggleLabel">넓게</span>
+                </button>
+                <button type="button" class="btn theme-toggle-btn ms-lg-2" id="themeToggleBtn" title="밝기 모드 전환">
+                    <i class="fas fa-moon me-1"></i><span id="themeToggleLabel">소프트 다크</span>
+                </button>
             </div>
         </div>
     </nav>
 
     <!-- Main Content -->
-    <div class="container-fluid mt-4">
+    <div class="container-fluid mt-3 page-shell">
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
@@ -67,7 +92,7 @@
         {% block content %}{% endblock %}
     </div>
 
-    <!-- 가중치 수정 모달 (주식추천/백테스트 공용) -->
+    <!-- 가중치 수정 모달 (실시간분석/백테스트 공용) -->
     <div class="modal fade" id="weights_modal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -123,7 +148,7 @@
     </div>
 
     <!-- Footer -->
-    <footer class="bg-light text-center text-muted py-3 mt-5">
+    <footer class="app-footer text-center py-3">
         <div class="container">
             <p class="mb-0">&copy; 2024 AI 주식 분석 시스템. 학습 및 연구 목적으로 개발되었습니다.</p>
         </div>
@@ -140,7 +165,7 @@
     <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
     <!-- Custom JS -->
     <script src="{{ url_for('static', filename='js/main.js') }}"></script>
-    
+
     {% block extra_scripts %}{% endblock %}
 </body>
 </html>

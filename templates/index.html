@@ -1,112 +1,77 @@
 {% extends "base.html" %}
 
-{% block title %}주식 추천 시스템 - AI 주식 분석 시스템{% endblock %}
+{% block title %}실시간 분석 - AI 주식 분석 시스템{% endblock %}
 
 {% block content %}
 <div class="row">
     <div class="col-12">
-        <h1 class="mb-4">
-            <i class="fas fa-search text-primary me-2"></i>주식 추천 시스템
+        <h1 class="page-title">
+            <i class="fas fa-search page-title-icon me-2"></i>실시간 분석
         </h1>
     </div>
 </div>
 
-<!-- 새로운 분석 실행 섹션 -->
-<div class="card mb-4">
-    <div class="card-header">
-        <h5 class="mb-0">
-            <i class="fas fa-sync-alt text-primary me-2"></i>새로운 분석 실행
-        </h5>
+<!-- 상단 액션 바 -->
+<div class="action-bar">
+    <div class="action-field">
+        <label for="analysis_date">분석 기준일</label>
+        <input type="date" class="form-control" id="analysis_date"
+               value="{{ current_date }}" max="{{ current_date }}">
     </div>
-    <div class="card-body">
-        <p class="text-muted">새로운 분석을 실행하려면 분석 기준일을 선택하고 아래 버튼을 클릭하세요.</p>
-        
-        <div class="row">
-            <div class="col-md-4">
-                <label for="analysis_date" class="form-label">분석 기준일 선택</label>
-                <input type="date" class="form-control" id="analysis_date" 
-                       value="{{ current_date }}" max="{{ current_date }}">
-                <div class="form-text">선택된 날짜를 기준으로 종목을 분석합니다. 휴장일 선택 시 가장 가까운 이전 거래일이 기준이 됩니다.</div>
-            </div>
-            <div class="col-md-4 d-flex align-items-end">
-                <button type="button" class="btn btn-primary me-2" id="start_analysis_btn">
-                    <i class="fas fa-play me-1"></i>새로운 분석 시작
-                </button>
-                <button type="button" class="btn btn-outline-secondary btn-edit-weights" id="edit_weights_btn_index">
-                    <i class="fas fa-sliders-h me-1"></i>가중치 수정
-                </button>
-            </div>
+    <div class="action-actions">
+        <button type="button" class="btn btn-primary" id="start_analysis_btn">
+            <i class="fas fa-play me-1"></i>새로운 분석 시작
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-edit-weights" id="edit_weights_btn_index">
+            <i class="fas fa-sliders-h me-1"></i>가중치 수정
+        </button>
+    </div>
+    <p class="action-hint">휴장일 선택 시 가장 가까운 이전 거래일이 기준이 됩니다.</p>
+</div>
+
+{% if analysis_result is not none %}
+<div class="status-banner is-success" role="status">
+    <i class="fas fa-check-circle mt-1"></i>
+    <div><strong>기존 분석 결과</strong> · 기준일 {{ analysis_date }} · 행을 클릭하면 차트·피처를 확인합니다.</div>
+</div>
+
+{% if market_condition %}
+<div class="metric-strip" aria-label="분석 시점 시장 현황">
+    <div class="metric-item">
+        <div class="metric-label">KOSPI</div>
+        <div class="metric-value">{{ "{:,.2f}".format(market_condition.get('KOSPI', 0)) }}</div>
+        <div class="metric-change {% if market_condition.get('KOSPI_pct_1d', 0) > 0 %}is-up{% else %}is-down{% endif %}">
+            {{ "{:+.2%}".format(market_condition.get('KOSPI_pct_1d', 0)) }}
         </div>
     </div>
-</div>
-
-<!-- 기존 분석 결과가 있는 경우 -->
-{% if analysis_result is not none %}
-<div class="alert alert-success" role="alert">
-    <i class="fas fa-check-circle me-2"></i>
-    <strong>기존 분석 결과가 있습니다.</strong> (분석 기준일: {{ analysis_date }}) 아래 목록에서 종목을 클릭하여 상세 차트를 확인하세요.
-</div>
-
-<!-- 시장 현황 표시 -->
-{% if market_condition %}
-<div class="card mb-4">
-    <div class="card-header">
-        <h5 class="mb-0">
-            <i class="fas fa-chart-line text-success me-2"></i>분석 시점 시장 현황
-        </h5>
+    <div class="metric-item">
+        <div class="metric-label">USD/KRW</div>
+        <div class="metric-value">{{ "{:,.2f}".format(market_condition.get('USDKRW', 0)) }}</div>
+        <div class="metric-change {% if market_condition.get('USDKRW_pct_1d', 0) > 0 %}is-up{% else %}is-down{% endif %}">
+            {{ "{:+.2%}".format(market_condition.get('USDKRW_pct_1d', 0)) }}
+        </div>
     </div>
-    <div class="card-body">
-        <div class="row">
-            <div class="col-md-4">
-                <div class="card bg-light">
-                    <div class="card-body text-center">
-                        <h6 class="card-title">KOSPI</h6>
-                        <h4 class="text-primary">{{ "{:,.2f}".format(market_condition.get('KOSPI', 0)) }}</h4>
-                        <small class="text-{{ 'success' if market_condition.get('KOSPI_pct_1d', 0) > 0 else 'danger' }}">
-                            {{ "{:+.2%}".format(market_condition.get('KOSPI_pct_1d', 0)) }}
-                        </small>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card bg-light">
-                    <div class="card-body text-center">
-                        <h6 class="card-title">USD/KRW 환율</h6>
-                        <h4 class="text-primary">{{ "{:,.2f}".format(market_condition.get('USDKRW', 0)) }} 원</h4>
-                        <small class="text-{{ 'success' if market_condition.get('USDKRW_pct_1d', 0) > 0 else 'danger' }}">
-                            {{ "{:+.2%}".format(market_condition.get('USDKRW_pct_1d', 0)) }}
-                        </small>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-4">
-                <div class="card bg-light">
-                    <div class="card-body text-center">
-                        <h6 class="card-title">VIX (변동성 지수)</h6>
-                        <h4 class="text-primary">{{ "{:,.2f}".format(market_condition.get('VIX', 0)) }}</h4>
-                        <small class="text-{{ 'danger' if market_condition.get('VIX_pct_1d', 0) > 0 else 'success' }}">
-                            {{ "{:+.2%}".format(market_condition.get('VIX_pct_1d', 0)) }}
-                        </small>
-                    </div>
-                </div>
-            </div>
+    <div class="metric-item">
+        <div class="metric-label">VIX</div>
+        <div class="metric-value">{{ "{:,.2f}".format(market_condition.get('VIX', 0)) }}</div>
+        <div class="metric-change {% if market_condition.get('VIX_pct_1d', 0) > 0 %}is-up{% else %}is-down{% endif %}">
+            {{ "{:+.2%}".format(market_condition.get('VIX_pct_1d', 0)) }}
         </div>
     </div>
 </div>
 {% endif %}
 
 <!-- 주식 테이블 -->
-<div class="card mb-4">
-    <div class="card-header">
-        <h5 class="mb-0">
-            <i class="fas fa-table text-info me-2"></i>분석 결과
-        </h5>
+<div class="panel">
+    <div class="panel-header">
+        <h5 class="panel-title"><i class="fas fa-table me-2"></i>분석 결과</h5>
     </div>
-    <div class="card-body">
-        <div class="alert alert-info" role="alert">
-            <i class="fas fa-info-circle me-2"></i>테이블의 행을 클릭하면 아래에 상세 차트가 나타납니다.
+    <div class="panel-body">
+        <div class="inline-hint">
+            <i class="fas fa-info-circle"></i>
+            <span>테이블 행을 클릭하면 아래에 상세 차트와 피처가 표시됩니다.</span>
         </div>
-        
+
         <div class="table-responsive">
             <table class="table table-hover" id="stock_table">
                 <thead class="table-dark">
@@ -159,25 +124,25 @@
 </div>
 
 <!-- 선택된 종목의 상세 차트 -->
-<div class="card mb-4" id="chart_section" style="display: none;">
-    <div class="card-header">
-        <h5 class="mb-0">
-            <i class="fas fa-chart-candlestick text-warning me-2"></i><span id="chart_title">상세 차트</span>
+<div class="panel" id="chart_section" style="display: none;">
+    <div class="panel-header">
+        <h5 class="panel-title mb-0">
+            <i class="fas fa-chart-line me-2"></i><span id="chart_title">상세 차트</span>
         </h5>
     </div>
-    <div class="card-body">
+    <div class="panel-body">
         <div id="stock_chart" style="height: 600px;"></div>
     </div>
 </div>
 
 <!-- 선택된 종목의 피처 데이터 -->
-<div class="card mb-4" id="features_section" style="display: none;">
-    <div class="card-header">
-        <h5 class="mb-0">
-            <i class="fas fa-database text-info me-2"></i><span id="features_title">분석 피처 데이터</span>
+<div class="panel" id="features_section" style="display: none;">
+    <div class="panel-header">
+        <h5 class="panel-title mb-0">
+            <i class="fas fa-database me-2"></i><span id="features_title">분석 피처 데이터</span>
         </h5>
     </div>
-    <div class="card-body">
+    <div class="panel-body">
         <div class="table-responsive">
             <table class="table table-striped" id="features_table">
                 <thead class="table-dark">
@@ -194,12 +159,11 @@
 </div>
 
 {% else %}
-<!-- 기존 분석 결과가 없을 때의 UI -->
-<div class="card">
-    <div class="card-body text-center">
-        <i class="fas fa-chart-line fa-3x text-muted mb-3"></i>
-        <h5 class="text-muted">분석 결과가 없습니다</h5>
-        <p class="text-muted">위에서 분석 기준일을 선택하고 '새로운 분석 시작' 버튼을 클릭하세요.</p>
+<div class="panel">
+    <div class="panel-body empty-state">
+        <i class="fas fa-chart-line fa-3x d-block"></i>
+        <h5 class="mt-2 mb-1">분석 결과가 없습니다</h5>
+        <p class="mb-0">기준일을 선택한 뒤 ‘새로운 분석 시작’을 실행하세요.</p>
     </div>
 </div>
 {% endif %}
@@ -217,13 +181,14 @@
             <div class="modal-body">
                 <!-- 분석 시작 전 상태 -->
                 <div id="analysis_ready_section">
-                    <div class="alert alert-info" role="alert">
-                        <i class="fas fa-info-circle me-2"></i>분석을 시작하려면 아래 버튼을 클릭하세요.
+                    <div class="inline-hint mb-3">
+                        <i class="fas fa-info-circle"></i>
+                        <span>기준일을 확인한 뒤 분석을 실행하세요.</span>
                     </div>
                     <div class="row">
                         <div class="col-md-6">
                             <label for="modal_analysis_date" class="form-label">분석 기준일</label>
-                            <input type="date" class="form-control" id="modal_analysis_date" 
+                            <input type="date" class="form-control" id="modal_analysis_date"
                                    value="{{ current_date }}" max="{{ current_date }}">
                         </div>
                         <div class="col-md-6 d-flex align-items-end">
@@ -233,38 +198,32 @@
                         </div>
                     </div>
                 </div>
-                
+
                 <!-- 분석 실행 중 상태 -->
                 <div id="analysis_running_section" style="display: none;">
                     <div class="alert alert-warning" role="alert">
                         <i class="fas fa-spinner fa-spin me-2"></i>분석이 진행 중입니다. 완료될 때까지 기다려주세요.
                     </div>
-                    <div class="log-container" style="height: 400px; overflow-y: auto; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 0.375rem; padding: 1rem;">
-                        <pre id="analysis_log" style="margin: 0; font-family: 'Courier New', monospace; font-size: 0.875rem;"></pre>
+                    <div class="log-container" style="height: 400px; overflow-y: auto; padding: 1rem;">
+                        <pre id="analysis_log" style="margin: 0; font-size: 0.8rem;"></pre>
                     </div>
-                    <div class="row mt-3">
+                    <div class="row mt-3 g-2">
                         <div class="col-md-4">
-                            <div class="card bg-light">
-                                <div class="card-body text-center">
-                                    <h6 class="card-title">총 로그 수</h6>
-                                    <h4 class="text-primary" id="total_logs">0</h4>
-                                </div>
+                            <div class="metric-item">
+                                <div class="metric-label">총 로그 수</div>
+                                <div class="metric-value" id="total_logs">0</div>
                             </div>
                         </div>
                         <div class="col-md-4">
-                            <div class="card bg-light">
-                                <div class="card-body text-center">
-                                    <h6 class="card-title">표시된 로그</h6>
-                                    <h4 class="text-info" id="displayed_logs">0</h4>
-                                </div>
+                            <div class="metric-item">
+                                <div class="metric-label">표시된 로그</div>
+                                <div class="metric-value" id="displayed_logs">0</div>
                             </div>
                         </div>
                         <div class="col-md-4">
-                            <div class="card bg-light">
-                                <div class="card-body text-center">
-                                    <h6 class="card-title">상태</h6>
-                                    <h4 class="text-warning" id="analysis_status">🔄 진행 중</h4>
-                                </div>
+                            <div class="metric-item">
+                                <div class="metric-label">상태</div>
+                                <div class="metric-value" style="font-size:1rem;" id="analysis_status">🔄 진행 중</div>
                             </div>
                         </div>
                     </div>
@@ -283,15 +242,7 @@
 {% block extra_scripts %}
 <script>
 $(document).ready(function() {
-    
-    // 주식 테이블은 static/js/main.js에서 초기화됨
-    
-    // 주식 행 클릭 이벤트는 static/js/main.js에서 처리됨
-    
-    // 분석 시작 버튼 이벤트는 static/js/main.js에서 처리됨
-    
-    
-    // WebSocket 연결은 static/js/main.js에서 처리됨
+    // 주식 테이블 / 분석 이벤트 / WebSocket 은 static/js/main.js 에서 처리
 });
 </script>
 {% endblock %}

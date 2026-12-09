@@ -5,38 +5,34 @@
 {% block content %}
 <div class="row">
     <div class="col-12">
-        <h1 class="mb-4">
-            <i class="fas fa-chart-bar text-primary me-2"></i>백테스팅 리포트
+        <h1 class="page-title">
+            <i class="fas fa-chart-bar page-title-icon me-2"></i>백테스팅
         </h1>
     </div>
 </div>
 
-<!-- 백테스팅 신규 실행 버튼 -->
-<div class="card mb-4">
-    <div class="card-body text-center">
-        <button type="button" class="btn btn-primary btn-lg" data-bs-toggle="modal" data-bs-target="#backtest_modal">
-            <i class="fas fa-play me-2"></i>백테스팅 신규 실행
-        </button>
-        <button type="button" class="btn btn-outline-secondary btn-lg ms-2 btn-edit-weights" id="edit_weights_btn_backtest">
-            <i class="fas fa-sliders-h me-2"></i>가중치 수정
-        </button>
-        <button type="button" class="btn btn-success btn-lg ms-2" id="optimize_weights_btn">
-            <i class="fas fa-search me-2"></i>가중치 최적화
-        </button>
-    </div>
+<!-- CTA 툴바 -->
+<div class="cta-toolbar">
+    <button type="button" class="btn btn-primary btn-lg" data-bs-toggle="modal" data-bs-target="#backtest_modal">
+        <i class="fas fa-play me-2"></i>백테스팅 신규 실행
+    </button>
+    <button type="button" class="btn btn-outline-secondary btn-lg btn-edit-weights" id="edit_weights_btn_backtest">
+        <i class="fas fa-sliders-h me-2"></i>가중치 수정
+    </button>
+    <button type="button" class="btn btn-outline-secondary btn-lg" id="optimize_weights_btn">
+        <i class="fas fa-search me-2"></i>가중치 최적화
+    </button>
 </div>
 
-<!-- 기존 백테스팅 리포트가 있는 경우 -->
 {% if has_report %}
-<div class="card">
-    <div class="card-header">
-        <h5 class="mb-0">
-            <i class="fas fa-file-alt text-success me-2"></i>백테스팅 리포트
-        </h5>
+<div class="panel">
+    <div class="panel-header">
+        <h5 class="panel-title"><i class="fas fa-file-alt me-2"></i>백테스팅 리포트</h5>
     </div>
-    <div class="card-body">
-        <div class="alert alert-success" role="alert">
-            <i class="fas fa-check-circle me-2"></i>백테스팅 리포트가 성공적으로 불러왔습니다.
+    <div class="panel-body">
+        <div class="status-banner is-success" role="status">
+            <i class="fas fa-check-circle mt-1"></i>
+            <div>저장된 백테스팅 리포트를 불러왔습니다.</div>
         </div>
         <div id="backtest_report">
             <!-- 백테스팅 리포트가 여기에 로드됩니다 -->
@@ -44,18 +40,18 @@
     </div>
 </div>
 {% else %}
-<div class="card">
-    <div class="card-body text-center">
-        <i class="fas fa-chart-line fa-3x text-muted mb-3"></i>
-        <h5 class="text-muted">백테스팅 리포트가 없습니다</h5>
-        <p class="text-muted">위의 '백테스팅 신규 실행' 버튼을 클릭하여 백테스팅을 실행하세요.</p>
+<div class="panel">
+    <div class="panel-body empty-state">
+        <i class="fas fa-chart-line fa-3x d-block"></i>
+        <h5 class="mt-2 mb-1">백테스팅 리포트가 없습니다</h5>
+        <p class="mb-0">‘백테스팅 신규 실행’으로 테스트를 시작하세요.</p>
     </div>
 </div>
 {% endif %}
 
 <!-- 백테스팅 설정 모달 -->
 <div class="modal fade" id="backtest_modal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title">
@@ -66,182 +62,183 @@
             <div class="modal-body">
                 <!-- 백테스팅 시작 전 상태 -->
                 <div id="backtest_ready_section">
-                    <div class="alert alert-info" role="alert">
-                        <i class="fas fa-info-circle me-2"></i>백테스팅을 시작하려면 아래 파라미터를 설정하고 실행 버튼을 클릭하세요.
+                    <div class="inline-hint mb-3">
+                        <i class="fas fa-info-circle"></i>
+                        <span>파라미터를 설정한 뒤 실행하세요. 제외 조건은 매수 리필/당일 스킵에 반영됩니다.</span>
                     </div>
-                    
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="modal_capital" class="form-label">초기 자본 (원)</label>
-                                <input type="number" class="form-control" id="modal_capital" 
-                                       min="1000000" value="10000000" step="1000000" required>
+
+                    <div class="modal-section">
+                        <div class="modal-section-title">자본 · 리스크</div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="modal_capital" class="form-label">초기 자본 (원)</label>
+                                    <input type="number" class="form-control" id="modal_capital"
+                                           min="1000000" value="10000000" step="1000000" required>
+                                </div>
                             </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="modal_max_hold" class="form-label">최대 보유 기간 (일)</label>
-                                <input type="number" class="form-control" id="modal_max_hold" 
-                                       min="1" value="9" step="1" required>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="modal_max_hold" class="form-label">최대 보유 기간 (일)</label>
+                                    <input type="number" class="form-control" id="modal_max_hold"
+                                           min="1" value="9" step="1" required>
+                                </div>
                             </div>
-                        </div>
-                    </div>
-                    
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="modal_take_profit" class="form-label">수익 실현율 (%)</label>
-                                <input type="number" class="form-control" id="modal_take_profit" 
-                                       min="0.1" value="10.0" step="0.1" required>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="modal_take_profit" class="form-label">수익 실현율 (%)</label>
+                                    <input type="number" class="form-control" id="modal_take_profit"
+                                           min="0.1" value="10.0" step="0.1" required>
+                                </div>
                             </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="modal_stop_loss" class="form-label">손절률 (%)</label>
-                                <input type="number" class="form-control" id="modal_stop_loss" 
-                                       min="0.1" value="30.0" step="0.1" required>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="modal_stop_loss" class="form-label">손절률 (%)</label>
+                                    <input type="number" class="form-control" id="modal_stop_loss"
+                                           min="0.1" value="30.0" step="0.1" required>
+                                </div>
                             </div>
-                        </div>
-                    </div>
-                    
-                    <div class="row">
-                        <div class="col-md-4">
-                            <div class="mb-3">
-                                <label for="modal_top_n" class="form-label">하루 매수 종목 수</label>
-                                <input type="number" class="form-control" id="modal_top_n" 
-                                       min="1" value="2" step="1" required>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="mb-3">
-                                <label for="modal_rank_from" class="form-label">매수 시작 순위</label>
-                                <input type="number" class="form-control" id="modal_rank_from" 
-                                       min="1" value="1" step="1" required>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="mb-3">
-                                <label for="modal_rank_to" class="form-label">매수 끝 순위</label>
-                                <input type="number" class="form-control" id="modal_rank_to" 
-                                       min="1" value="15" step="1" required>
-                                <div class="form-text">1~15면 기존 상위 15위와 같습니다. 범위 밖은 채우지 않습니다.</div>
+                            <div class="col-md-12">
+                                <div class="mb-3">
+                                    <label for="modal_transaction_fee" class="form-label">거래 수수료 (%)</label>
+                                    <input type="number" class="form-control" id="modal_transaction_fee"
+                                           min="0.0" max="1.0" value="0.015" step="0.001" required>
+                                    <div class="form-text">매수·매도 시 적용 (예: 0.015 = 0.015%)</div>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="modal_marcap_min" class="form-label">시가총액 최소 (억)</label>
-                                <input type="number" class="form-control" id="modal_marcap_min" 
-                                       min="0" value="1000" step="1" required>
-                                <div class="form-text">이 값 미만은 순위에서 제외합니다. 0이면 하한 없음.</div>
+                    <div class="modal-section">
+                        <div class="modal-section-title">매수 범위 · 시가총액</div>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="modal_top_n" class="form-label">하루 매수 종목 수</label>
+                                    <input type="number" class="form-control" id="modal_top_n"
+                                           min="1" value="2" step="1" required>
+                                </div>
                             </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="modal_marcap_max" class="form-label">시가총액 최대 (억)</label>
-                                <input type="number" class="form-control" id="modal_marcap_max" 
-                                       min="0" step="1" placeholder="비우면 제한 없음">
-                                <div class="form-text">비우거나 0이면 상한 없음. 순위는 유지하고 매수만 패스합니다.</div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="modal_rank_from" class="form-label">매수 시작 순위</label>
+                                    <input type="number" class="form-control" id="modal_rank_from"
+                                           min="1" value="1" step="1" required>
+                                </div>
                             </div>
-                        </div>
-                    </div>
-                    
-                    <div class="row">
-                        <div class="col-md-12">
-                            <div class="mb-3">
-                                <label for="modal_transaction_fee" class="form-label">거래 수수료 (%)</label>
-                                <input type="number" class="form-control" id="modal_transaction_fee" 
-                                       min="0.0" max="1.0" value="0.015" step="0.001" required>
-                                <div class="form-text">매수 및 매도 시 적용될 거래 수수료율 (예: 0.015는 0.015%)</div>
+                            <div class="col-md-4">
+                                <div class="mb-3">
+                                    <label for="modal_rank_to" class="form-label">매수 끝 순위</label>
+                                    <input type="number" class="form-control" id="modal_rank_to"
+                                           min="1" value="15" step="1" required>
+                                    <div class="form-text">범위 밖은 채우지 않습니다.</div>
+                                </div>
                             </div>
-                        </div>
-                    </div>
-                    
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="modal_start_date" class="form-label">테스트 시작일</label>
-                                <input type="date" class="form-control" id="modal_start_date" required>
-                                <div class="form-text">백테스팅을 시작할 날짜 (기본값: 1년 전)</div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="modal_marcap_min" class="form-label">시가총액 최소 (억)</label>
+                                    <input type="number" class="form-control" id="modal_marcap_min"
+                                           min="0" value="1000" step="1" required>
+                                    <div class="form-text">미만은 순위 제외. 0이면 하한 없음.</div>
+                                </div>
                             </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="mb-3">
-                                <label for="modal_end_date" class="form-label">테스트 종료일</label>
-                                <input type="date" class="form-control" id="modal_end_date" required>
-                                <div class="form-text">백테스팅을 종료할 날짜 (기본값: 오늘)</div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="modal_marcap_max" class="form-label">시가총액 최대 (억)</label>
+                                    <input type="number" class="form-control" id="modal_marcap_max"
+                                           min="0" step="1" placeholder="비우면 제한 없음">
+                                    <div class="form-text">비우거나 0이면 상한 없음.</div>
+                                </div>
                             </div>
                         </div>
                     </div>
-                    
-                    <div class="mb-3">
-                        <label class="form-label">매수 제외 조건</label>
-                        <div class="border rounded p-3 bg-light">
-                            <div class="small text-muted fw-semibold mb-2">종목 제외 → 다음 순위 리필</div>
+
+                    <div class="modal-section">
+                        <div class="modal-section-title">기간</div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="modal_start_date" class="form-label">테스트 시작일</label>
+                                    <input type="date" class="form-control" id="modal_start_date" required>
+                                    <div class="form-text">기본값: 1년 전</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="mb-3">
+                                    <label for="modal_end_date" class="form-label">테스트 종료일</label>
+                                    <input type="date" class="form-control" id="modal_end_date" required>
+                                    <div class="form-text">기본값: 오늘</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-section">
+                        <div class="modal-section-title">매수 제외 조건</div>
+                        <div class="exclude-box mb-3">
+                            <div class="exclude-group-label">종목 제외 → 다음 순위 리필</div>
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" id="exclude_bb_gt_12_checkbox" checked>
                                 <label class="form-check-label" for="exclude_bb_gt_12_checkbox">
                                     BB_Position &gt; 1.2 제외
                                 </label>
-                                <div class="form-text">볼린저 상단 대비 과확장(상단 위 20%p 초과) 종목은 매수하지 않고 다음 순위로 리필합니다.</div>
+                                <div class="form-text">볼린저 상단 대비 과확장 종목은 매수하지 않고 다음 순위로 리필합니다.</div>
                             </div>
                             <div class="form-check mt-2">
                                 <input class="form-check-input" type="checkbox" id="exclude_rf_lgbm_gap_checkbox" checked>
                                 <label class="form-check-label" for="exclude_rf_lgbm_gap_checkbox">
                                     RF−LGBM 갭 &gt; 0.22 제외
                                 </label>
-                                <div class="form-text">RF 확률이 LGBM보다 0.22 이상 높으면(RF만 과열로 밀어 올리는 자리) 매수하지 않고 다음 순위로 리필합니다.</div>
+                                <div class="form-text">RF가 LGBM보다 0.22 이상 높으면 리필합니다.</div>
                             </div>
                             <div class="form-check mt-2">
                                 <input class="form-check-input" type="checkbox" id="exclude_atr_ge_11_checkbox" checked>
                                 <label class="form-check-label" for="exclude_atr_ge_11_checkbox">
                                     ATRr_20 ≥ 11 제외
                                 </label>
-                                <div class="form-text">20일 ATR 비율(%)이 11 이상인 고변동 종목은 매수하지 않고 다음 순위로 리필합니다.</div>
+                                <div class="form-text">고변동 종목은 매수하지 않고 다음 순위로 리필합니다.</div>
                             </div>
                             <hr class="my-3">
-                            <div class="small text-muted fw-semibold mb-2">당일 신규매수 스킵</div>
+                            <div class="exclude-group-label">당일 신규매수 스킵</div>
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" id="exclude_kospi_disp_lt_100_checkbox">
                                 <label class="form-check-label" for="exclude_kospi_disp_lt_100_checkbox">
                                     KOSPI 이격&lt;100 ∧ 기울기&lt;0.15 스킵
                                 </label>
-                                <div class="form-text mb-0">코스피가 20일선 아래이고 MA20 기울기까지 0.15 미만이면 그날 신규매수를 스킵합니다. (보유 청산은 그대로)</div>
+                                <div class="form-text mb-0">해당 조건이면 그날 신규매수를 스킵합니다. (보유 청산은 그대로)</div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="mb-3">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" id="use_cache_checkbox" checked>
-                            <label class="form-check-label" for="use_cache_checkbox">
-                                백테스팅 캐싱 사용 (팩터 점수 계산 결과 재사용)
-                            </label>
-                            <div class="form-text">체크 시 데이터 수집 및 팩터 계산 결과를 캐시하여 재사용합니다.</div>
+                    <div class="modal-section">
+                        <div class="modal-section-title">캐시</div>
+                        <div class="mb-2">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="use_cache_checkbox" checked>
+                                <label class="form-check-label" for="use_cache_checkbox">
+                                    백테스팅 캐싱 사용 (팩터 점수 재사용)
+                                </label>
+                            </div>
                         </div>
-                    </div>
-                    
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <button type="button" class="btn btn-outline-danger btn-sm" id="delete_cache_btn">
+                        <button type="button" class="btn btn-outline-danger btn-sm mb-2" id="delete_cache_btn">
                             <i class="fas fa-trash-alt me-1"></i>캐시 파일 삭제
                         </button>
-                        <div class="text-center flex-grow-1">
-                            <button type="button" class="btn btn-primary" id="execute_backtest_btn">
-                                <i class="fas fa-play me-1"></i>백테스팅 실행
-                            </button>
-                        </div>
+                    </div>
+
+                    <div class="text-center pt-1">
+                        <button type="button" class="btn btn-primary px-4" id="execute_backtest_btn">
+                            <i class="fas fa-play me-1"></i>백테스팅 실행
+                        </button>
                     </div>
                 </div>
-                
+
                 <!-- 백테스팅 실행 중 상태 -->
                 <div id="backtest_running_section" style="display: none;">
                     <div class="alert alert-warning" role="alert">
                         <i class="fas fa-spinner fa-spin me-2"></i>백테스팅이 진행 중입니다. 완료될 때까지 기다려주세요.
                     </div>
-                    <div class="log-container" style="height: 400px; overflow-y: auto; background-color: #f8f9fa; border: 1px solid #dee2e6; border-radius: 0.375rem; padding: 1rem;">
-                        <pre id="backtest_log" style="margin: 0; font-family: 'Courier New', monospace; font-size: 0.875rem;"></pre>
+                    <div class="log-container" style="height: 400px; overflow-y: auto; padding: 1rem;">
+                        <pre id="backtest_log" style="margin: 0; font-size: 0.8rem;"></pre>
                     </div>
                     <div class="text-center mt-3">
                         <button type="button" class="btn btn-danger" id="stop_backtest_btn_modal">
@@ -270,9 +267,9 @@
                 <div class="mb-3">
                     <label class="form-label">진행률</label>
                     <div class="progress" style="height: 25px;">
-                        <div class="progress-bar progress-bar-striped progress-bar-animated" 
-                             role="progressbar" 
-                             id="optimize_progress_bar" 
+                        <div class="progress-bar progress-bar-striped progress-bar-animated"
+                             role="progressbar"
+                             id="optimize_progress_bar"
                              style="width: 0%">
                             0%
                         </div>
@@ -331,7 +328,6 @@
                             </tr>
                         </thead>
                         <tbody id="optimize_results_table">
-                            <!-- 결과가 여기에 동적으로 추가됩니다 -->
                         </tbody>
                     </table>
                 </div>
@@ -417,9 +413,6 @@
 {% if has_report %}
 <script>
 $(document).ready(function() {
-    // 백테스팅 관련 이벤트는 static/js/main.js에서 처리됨
-    
-    // 기존 백테스팅 리포트가 있으면 로드
     if (typeof loadBacktestReport === 'function') {
         loadBacktestReport();
     }

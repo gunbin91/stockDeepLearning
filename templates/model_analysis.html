@@ -1,9 +1,10 @@
-{% extends "base.html" %} {% block title %}학습 모델 분석 - AI 주식 분석
-시스템{% endblock %} {% block content %}
+{% extends "base.html" %}
+{% block title %}학습 모델 분석 - AI 주식 분석 시스템{% endblock %}
+{% block content %}
 <div class="row">
   <div class="col-12">
-    <h1 class="mb-4">
-      <i class="fas fa-brain text-primary me-2"></i>학습 모델 분석 리포트
+    <h1 class="page-title">
+      <i class="fas fa-brain page-title-icon me-2"></i>학습 모델 분석
     </h1>
   </div>
 </div>
@@ -11,17 +12,12 @@
 {% if error %}
 <div class="alert alert-danger" role="alert">
   <i class="fas fa-exclamation-triangle me-2"></i>{{ error }}
-  <hr />
-  <h6>해결 방법:</h6>
-  <ul class="mb-0">
-    <li>페이지를 새로고침해보세요</li>
-    <li>문제가 지속되면 관리자에게 문의하세요</li>
-  </ul>
+  <div class="small mt-2 mb-0">페이지를 새로고침하거나, 지속되면 관리자에게 문의하세요.</div>
 </div>
-    {% endif %}
+{% endif %}
 
 <!-- 모델 선택 탭 -->
-<ul class="nav nav-tabs mb-4" id="modelSelectTabs" role="tablist">
+<ul class="nav nav-tabs mb-3" id="modelSelectTabs" role="tablist">
   <li class="nav-item" role="presentation">
     <button
       class="nav-link active"
@@ -66,22 +62,22 @@
   </li>
   </ul>
 
-<div class="tab-content" id="modelSelectTabContent">
+<div class="tab-content model-section-card" id="modelSelectTabContent">
   <!-- RF 탭 콘텐츠 -->
   <div class="tab-pane fade show active" id="rf-pane" role="tabpanel" aria-labelledby="rf-tab">
-    
+
     {% if not model_info %}
     <div class="alert alert-warning" role="alert">
       <i class="fas fa-exclamation-circle me-2"></i>RandomForest 모델 정보가 없습니다. 모델을 학습해주세요.
-</div>
+    </div>
 {% else %}
 
 <!-- 학습 설정 정보 -->
 {% if model_info.training_config %}
-<div class="card mb-4">
+<div class="card mb-3">
   <div class="card-header">
     <h5 class="mb-0">
-          <i class="fas fa-cogs text-primary me-2"></i>학습 설정 정보 (RF)
+      <i class="fas fa-cogs text-primary me-2"></i>학습 설정 (RF)
     </h5>
   </div>
   <div class="card-body">
@@ -423,22 +419,23 @@
     </div>
 
     <!-- 상관관계 계산 섹션 (RF) -->
-    <div class="card mb-4">
+    <div class="card mb-3">
       <div class="card-header">
         <h5 class="mb-0">
-          <i class="fas fa-project-diagram text-info me-2"></i>피처 상관관계 분석 (RF)
+          <i class="fas fa-project-diagram text-info me-2"></i>피처 상관관계 (RF)
         </h5>
       </div>
       <div class="card-body">
-        <p class="text-muted mb-3">
-          주요 피처들 간의 상관관계를 분석하여 피처 간의 관계를 파악할 수 있습니다.
-        </p>
-        <button type="button" class="btn btn-primary" id="calculateCorrelationBtn">
-          <i class="fas fa-calculator me-2"></i>상관관계 계산
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <button type="button" class="btn btn-primary" id="calculateCorrelationBtn">
+            <i class="fas fa-calculator me-2"></i>상관관계 계산
           </button>
-        <div id="correlationResult" class="mt-4" style="display: none;">
-          <div class="alert alert-info">
-            <i class="fas fa-info-circle me-2"></i>상관관계 계산이 완료되었습니다. 아래 차트를 확인하세요.
+          <span class="small text-muted">주요 피처 간 상관 히트맵</span>
+        </div>
+        <div id="correlationResult" class="mt-3" style="display: none;">
+          <div class="inline-hint mb-3">
+            <i class="fas fa-info-circle"></i>
+            <span>상관관계 계산이 완료되었습니다.</span>
           </div>
           <div id="correlationChart" style="height: 600px;"></div>
         </div>
@@ -788,9 +785,6 @@
         </div>
       </div>
     </div>
-        </div>
-      </div>
-    </div>
     {% endif %}
   </div>
 
@@ -803,16 +797,16 @@
     {% else %}
     
     <!-- 모델 개요 -->
-    <div class="card mb-4">
+    <div class="card mb-3">
       <div class="card-header">
         <h5 class="mb-0">
           <i class="fas fa-info-circle text-info me-2"></i>모델 개요 (CatBoost)
         </h5>
       </div>
       <div class="card-body">
-            <div class="row">
+        <div class="row g-3">
           <div class="col-md-4">
-            <div class="card bg-light">
+            <div class="card bg-light h-100">
               <div class="card-body">
                 <h6 class="card-title">
                   <i class="fas fa-trophy text-warning me-2"></i>최고 성능
@@ -822,10 +816,10 @@
                 </h3>
                 <small class="text-muted">ROC-AUC 점수</small>
               </div>
-              </div>
             </div>
+          </div>
           <div class="col-md-4">
-            <div class="card bg-light">
+            <div class="card bg-light h-100">
               <div class="card-body">
                 <h6 class="card-title">
                   <i class="fas fa-redo text-primary me-2"></i>Best Iteration
@@ -834,11 +828,11 @@
                   {{ catboost_model_info.best_iteration or 'N/A' }}
                 </h3>
                 <small class="text-muted">최적 학습 횟수</small>
-          </div>
-        </div>
+              </div>
+            </div>
           </div>
           <div class="col-md-4">
-            <div class="card bg-light">
+            <div class="card bg-light h-100">
               <div class="card-body">
                 <h6 class="card-title">
                   <i class="fas fa-list text-info me-2"></i>탐색 범위
@@ -856,11 +850,11 @@
               </div>
             </div>
           </div>
-</div>
+        </div>
 
-        <div class="row mt-3">
+        <div class="row g-3 mt-1">
           <div class="col-12">
-            <div class="card bg-light mb-3">
+            <div class="card bg-light">
               <div class="card-body">
                 <h6 class="card-title">
                   <i class="fas fa-calendar text-info me-2"></i>최종 학습일
@@ -884,9 +878,9 @@
     </div>
 
     <!-- 최적 파라미터 -->
-<div class="card mb-4">
-  <div class="card-header">
-    <h5 class="mb-0">
+    <div class="card mb-3">
+      <div class="card-header">
+        <h5 class="mb-0">
           <i class="fas fa-cogs text-primary me-2"></i>최적 파라미터 (CatBoost)
         </h5>
       </div>
@@ -894,9 +888,9 @@
         <div class="row">
           {% for param, value in catboost_model_info.params.items() %}
           <div class="col-md-4 mb-2">
-            <div class="d-flex justify-content-between align-items-center border-bottom pb-1">
-              <span class="fw-bold">{{ param }}</span>
-              <span class="badge bg-secondary">{{ value }}</span>
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-1 gap-2">
+              <span class="fw-bold text-truncate" title="{{ param }}">{{ param }}</span>
+              <span class="badge bg-secondary text-wrap text-end">{{ value }}</span>
             </div>
           </div>
           {% endfor %}
@@ -905,89 +899,56 @@
     </div>
 
     <!-- 피처 중요도 -->
-    <div class="card mb-4">
+    <div class="card mb-3">
       <div class="card-header">
         <h5 class="mb-0">
           <i class="fas fa-chart-bar text-warning me-2"></i>피처 중요도 (CatBoost)
-    </h5>
-  </div>
-  <div class="card-body">
-    <!-- 탭 네비게이션 -->
-        <ul class="nav nav-tabs mb-4" id="catboostFeatureTabs" role="tablist">
-      <li class="nav-item" role="presentation">
-        <button
-          class="nav-link active"
-              id="catboost-default-tab"
-          data-bs-toggle="tab"
-              data-bs-target="#catboost-default-pane"
-          type="button"
-          role="tab"
-              aria-controls="catboost-default-pane"
-          aria-selected="true"
-        >
+        </h5>
+      </div>
+      <div class="card-body">
+        <ul class="nav nav-tabs mb-3" id="catboostFeatureTabs" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="catboost-default-tab" data-bs-toggle="tab"
+                    data-bs-target="#catboost-default-pane" type="button" role="tab"
+                    aria-controls="catboost-default-pane" aria-selected="true">
               <i class="fas fa-star me-2"></i>기본 중요도
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button
-          class="nav-link"
-              id="catboost-shap-tab"
-          data-bs-toggle="tab"
-              data-bs-target="#catboost-shap-pane"
-          type="button"
-          role="tab"
-              aria-controls="catboost-shap-pane"
-          aria-selected="false"
-        >
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="catboost-shap-tab" data-bs-toggle="tab"
+                    data-bs-target="#catboost-shap-pane" type="button" role="tab"
+                    aria-controls="catboost-shap-pane" aria-selected="false">
               <i class="fas fa-chart-line me-2"></i>SHAP 중요도
-        </button>
-      </li>
-      <li class="nav-item" role="presentation">
-        <button
-          class="nav-link"
-              id="catboost-perm-tab"
-          data-bs-toggle="tab"
-              data-bs-target="#catboost-perm-pane"
-          type="button"
-          role="tab"
-              aria-controls="catboost-perm-pane"
-          aria-selected="false"
-        >
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="catboost-perm-tab" data-bs-toggle="tab"
+                    data-bs-target="#catboost-perm-pane" type="button" role="tab"
+                    aria-controls="catboost-perm-pane" aria-selected="false">
               <i class="fas fa-random me-2"></i>순열 중요도
-        </button>
-      </li>
-    </ul>
+            </button>
+          </li>
+        </ul>
 
         <div class="tab-content" id="catboostFeatureTabContent">
-          <!-- 기본 중요도 탭 -->
           <div class="tab-pane fade show active" id="catboost-default-pane" role="tabpanel" aria-labelledby="catboost-default-tab">
             <div class="alert alert-info mb-3">
               <i class="fas fa-info-circle me-2"></i>
-              <strong>기본 중요도:</strong> CatBoost 모델의 피처 중요도를 나타냅니다. 
-              이 값은 피처가 모델 예측에 기여한 정도를 나타냅니다. 
-              값이 클수록 해당 피처가 모델 예측에 더 중요합니다.
+              <strong>기본 중요도:</strong> CatBoost 피처 기여도입니다. 값이 클수록 예측에 더 중요합니다.
             </div>
-            <div class="mb-4">
+            <div class="mb-4 chart-box">
               <canvas id="catboost_default_chart" width="400" height="200"></canvas>
             </div>
-        
             <div class="accordion" id="catboostDefaultAccordion">
               <div class="accordion-item">
                 <h2 class="accordion-header">
-                  <button
-                    class="accordion-button collapsed"
-                    type="button"
-                    data-bs-toggle="collapse"
-                    data-bs-target="#catboostDefaultDetails"
-                  >
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
+                          data-bs-target="#catboostDefaultDetails">
                     <i class="fas fa-table me-2"></i>상세 데이터 보기
-          </button>
+                  </button>
                 </h2>
-                <div
-                  id="catboostDefaultDetails"
-                  class="accordion-collapse collapse"
-                  data-bs-parent="#catboostDefaultAccordion"
-                >
+                <div id="catboostDefaultDetails" class="accordion-collapse collapse"
+                     data-bs-parent="#catboostDefaultAccordion">
                   <div class="accordion-body">
                     <div class="table-responsive">
                       <table class="table table-striped" id="catboost_default_table">
@@ -1018,36 +979,27 @@
                           {% endif %}
                         </tbody>
                       </table>
-        </div>
+                    </div>
                   </div>
                 </div>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
 
-          <!-- SHAP 중요도 탭 -->
           <div class="tab-pane fade" id="catboost-shap-pane" role="tabpanel" aria-labelledby="catboost-shap-tab">
-            <div class="mb-4">
+            <div class="mb-4 chart-box">
               <canvas id="catboost_shap_chart" width="400" height="200"></canvas>
-        </div>
-        
+            </div>
             <div class="accordion" id="catboostShapAccordion">
               <div class="accordion-item">
                 <h2 class="accordion-header">
-                  <button
-                    class="accordion-button collapsed"
-                    type="button"
-                    data-bs-toggle="collapse"
-                    data-bs-target="#catboostShapDetails"
-                  >
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
+                          data-bs-target="#catboostShapDetails">
                     <i class="fas fa-table me-2"></i>상세 데이터 보기
-          </button>
+                  </button>
                 </h2>
-                <div
-                  id="catboostShapDetails"
-                  class="accordion-collapse collapse"
-                  data-bs-parent="#catboostShapAccordion"
-                >
+                <div id="catboostShapDetails" class="accordion-collapse collapse"
+                     data-bs-parent="#catboostShapAccordion">
                   <div class="accordion-body">
                     <div class="table-responsive">
                       <table class="table table-striped" id="catboost_shap_table">
@@ -1072,36 +1024,27 @@
                           {% endif %}
                         </tbody>
                       </table>
-        </div>
-          </div>
-        </div>
-      </div>
-    </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          <!-- 순열 중요도 탭 -->
           <div class="tab-pane fade" id="catboost-perm-pane" role="tabpanel" aria-labelledby="catboost-perm-tab">
-            <div class="mb-4">
+            <div class="mb-4 chart-box">
               <canvas id="catboost_perm_chart" width="400" height="200"></canvas>
             </div>
-        
             <div class="accordion" id="catboostPermAccordion">
               <div class="accordion-item">
                 <h2 class="accordion-header">
-                  <button
-                    class="accordion-button collapsed"
-                    type="button"
-                    data-bs-toggle="collapse"
-                    data-bs-target="#catboostPermDetails"
-                  >
+                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
+                          data-bs-target="#catboostPermDetails">
                     <i class="fas fa-table me-2"></i>상세 데이터 보기
                   </button>
                 </h2>
-                <div
-                  id="catboostPermDetails"
-                  class="accordion-collapse collapse"
-                  data-bs-parent="#catboostPermAccordion"
-                >
+                <div id="catboostPermDetails" class="accordion-collapse collapse"
+                     data-bs-parent="#catboostPermAccordion">
                   <div class="accordion-body">
                     <div class="table-responsive">
                       <table class="table table-striped" id="catboost_perm_table">
@@ -1135,9 +1078,6 @@
         </div>
       </div>
     </div>
-        </div>
-      </div>
-    </div>
     {% endif %}
   </div>
 </div>
@@ -1158,10 +1098,18 @@
       function ensureChartBox(canvas) {
           if (!canvas || !canvas.parentElement) return;
           const box = canvas.parentElement;
-          if (!box.style.minHeight) {
-              box.style.minHeight = '420px';
-              box.style.position = 'relative';
-          }
+          box.classList.add('chart-box');
+          box.style.minHeight = '420px';
+          box.style.position = 'relative';
+          box.style.width = '100%';
+          box.style.maxWidth = '100%';
+          box.style.overflow = 'hidden';
+      }
+
+      function truncateLabel(text, maxLen) {
+          const s = String(text == null ? '' : text);
+          if (s.length <= maxLen) return s;
+          return s.slice(0, maxLen - 1) + '…';
       }
 
       function createChart(canvasId, data, label) {
@@ -1171,14 +1119,16 @@
 
           if (!data || data.length === 0) {
               const ctx = canvas.getContext('2d');
-              ctx.font = "14px Arial";
+              ctx.font = "14px Pretendard, sans-serif";
+              ctx.fillStyle = '#9aa8b8';
               ctx.fillText("데이터가 없습니다.", 10, 50);
               return null;
           }
 
           const sortedData = [...data].sort((a, b) => b[1] - a[1]);
           const topData = sortedData.slice(0, 20);
-          const labels = topData.map(item => item[0]);
+          const fullLabels = topData.map(item => String(item[0]));
+          const labels = fullLabels.map(function(name) { return truncateLabel(name, 28); });
           const values = topData.map(item => item[1]);
 
           return new Chart(canvas, {
@@ -1188,8 +1138,8 @@
                   datasets: [{
                       label: label,
                       data: values,
-                      backgroundColor: 'rgba(54, 162, 235, 0.6)',
-                      borderColor: 'rgba(54, 162, 235, 1)',
+                      backgroundColor: 'rgba(61, 184, 176, 0.55)',
+                      borderColor: 'rgba(61, 184, 176, 1)',
                       borderWidth: 1
                   }]
               },
@@ -1197,10 +1147,17 @@
                   responsive: true,
                   maintainAspectRatio: false,
                   indexAxis: 'y',
+                  layout: {
+                      padding: { left: 4, right: 8, top: 4, bottom: 4 }
+                  },
                   plugins: {
                       legend: { display: false },
                       tooltip: {
                           callbacks: {
+                              title: function(items) {
+                                  const idx = items[0] && items[0].dataIndex;
+                                  return fullLabels[idx] || '';
+                              },
                               label: function(context) {
                                   const value = context.parsed.x || context.parsed.y;
                                   if (value >= 1000) {
@@ -1215,20 +1172,25 @@
                       x: {
                           beginAtZero: true,
                           ticks: {
+                              color: '#9aa8b8',
                               callback: function(value) {
                                   if (value >= 1000) {
                                       return value.toLocaleString('ko-KR');
                                   }
                                   return value;
                               }
-                          }
+                          },
+                          grid: { color: 'rgba(255,255,255,0.06)' }
                       },
                       y: {
                           ticks: {
+                              color: '#c5d0dc',
                               maxRotation: 0,
                               minRotation: 0,
-                              autoSkip: false
-                          }
+                              autoSkip: false,
+                              font: { size: 11 }
+                          },
+                          grid: { display: false }
                       }
                   }
               }
